@@ -62,6 +62,21 @@
   .overlay.click{pointer-events:auto; cursor:pointer}
   .fsbtn{position:absolute; right:10px; bottom:10px; min-height:40px; padding:8px 12px; background:rgba(0,0,0,.55); font-size:.9rem}
   .bigjoin{font-size:1.3rem; padding:20px}
+  /* সাবটাইটেল */
+  .vwrap{position:relative; container-type:inline-size}
+  #stage{container-type:inline-size}
+  .subtxt{position:absolute; left:4%; right:4%; bottom:9%; text-align:center; pointer-events:none; z-index:2;
+    font-size:calc(max(13px, 4.2cqw) * var(--ss, 1)); line-height:1.3; font-weight:600; white-space:pre-line}
+  .subtxt span{background:rgba(0,0,0,.55); color:#fff; padding:.08em .35em; border-radius:.25em;
+    box-decoration-break:clone; -webkit-box-decoration-break:clone; text-shadow:0 0 3px #000}
+  #stage:fullscreen .subtxt{bottom:6%; font-size:calc(max(16px, 3.4cqw) * var(--ss, 1))}
+  .pick.small{padding:12px; margin-top:10px}
+  .bar{height:8px; background:#0f0d18; border-radius:6px; overflow:hidden; margin-top:8px}
+  .bar > div{height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .3s}
+  .offrow{display:grid; grid-template-columns:1fr 1.3fr 1fr; gap:8px; align-items:center; margin-top:10px}
+  .offrow div{text-align:center; font-size:.9rem; color:var(--muted)}
+  .chk{display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.95rem}
+  .chk input{width:20px; height:20px; accent-color:var(--accent)}
   .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:middle}
 </style>
 </head>
@@ -81,7 +96,10 @@
         <span id="fileName">ফোন থেকে একটা ভিডিও ফাইল বাছাই করো</span>
       </label>
       <div id="previewBox" class="hidden" style="margin-top:12px">
-        <video id="movie" playsinline controls preload="auto"></video>
+        <div class="vwrap">
+          <video id="movie" playsinline controls preload="auto"></video>
+          <div class="subtxt" id="hostSub"></div>
+        </div>
         <div class="ctrl">
           <button id="back10">⏪ ১০ সে.</button>
           <button id="playBtn">▶ চালাও</button>
@@ -91,6 +109,34 @@
         <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
       </div>
       <div id="formatWarn" class="alert hidden"></div>
+    </div>
+
+    <div class="card hidden" id="saCard">
+      <h2>💬 সাবটাইটেল ও 🔊 অডিও</h2>
+      <label class="f" for="subSel">সাবটাইটেল</label>
+      <select id="subSel"><option value="off">বন্ধ</option></select>
+      <div id="subScan" class="hidden">
+        <div class="bar"><div id="subBar"></div></div>
+        <p class="note" id="subScanTxt"></p>
+      </div>
+      <p class="note" id="subInfo"></p>
+      <label class="pick small">
+        <input type="file" id="subFile" accept=".srt,.vtt,.ass,.ssa">
+        <strong>📄 আলাদা সাবটাইটেল ফাইল দাও (.srt)</strong>
+      </label>
+      <div class="offrow">
+        <button id="subMinus">➖ ০.৫ সে.</button>
+        <div id="subOff">সময় ঠিক আছে</div>
+        <button id="subPlus">➕ ০.৫ সে.</button>
+      </div>
+      <p class="note">লেখা কথার আগে চলে এলে ➕ চাপো, দেরিতে এলে ➖ চাপো।</p>
+      <label class="chk"><input type="checkbox" id="subMine" checked> আমার স্ক্রিনেও সাবটাইটেল দেখাও</label>
+
+      <div id="audBox" class="hidden" style="margin-top:14px">
+        <label class="f" for="audSel">অডিও / ভাষা</label>
+        <select id="audSel"></select>
+      </div>
+      <div id="audInfo" class="alert info hidden"></div>
     </div>
 
     <div class="card">
@@ -161,6 +207,7 @@
     <div id="watchBox" class="hidden">
       <div id="stage">
         <video id="remote" playsinline autoplay></video>
+        <div class="subtxt" id="viewSub"></div>
         <div class="overlay" id="vOverlay">⏳ সংযোগ হচ্ছে…</div>
         <button class="fsbtn" id="fsBtn">⛶ ফুলস্ক্রিন</button>
       </div>
@@ -172,6 +219,13 @@
         </div>
         <div class="row" style="margin-top:8px">
           <button id="vMic" class="mic">🎙️ মাইক চালু</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="vSubBtn">💬 সাবটাইটেল: চালু</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="vSubSmall">লেখা ছোট A−</button>
+          <button id="vSubBig">লেখা বড় A+</button>
         </div>
         <div class="status" style="margin-top:10px">
           <div class="st"><span>সার্ভার</span><span id="vSig">—</span></div>
@@ -358,6 +412,305 @@ function lineMonitor(getPc, dir, el, alertEl){
 }
 
 /* ======================================================================
+   সাবটাইটেল — পড়া ও খোঁজা
+   ====================================================================== */
+function tToSec(s){
+  const m = String(s).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if(!m) return NaN;
+  const frac = m[4] ? parseInt(m[4], 10) / Math.pow(10, m[4].length) : 0;
+  return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + frac;
+}
+function cleanText(t){
+  return String(t)
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\\N/gi, '\n').replace(/\\h/g, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .split('\n').map(l => l.trim()).filter(Boolean).join('\n');
+}
+function splitN(str, n){
+  const out = []; let rest = str;
+  for(let i = 0; i < n - 1; i++){
+    const k = rest.indexOf(',');
+    if(k < 0){ out.push(rest); rest = ''; continue; }
+    out.push(rest.slice(0, k)); rest = rest.slice(k + 1);
+  }
+  out.push(rest);
+  return out;
+}
+function parseSrtVtt(txt){
+  const cues = [];
+  const blocks = txt.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/);
+  for(const b of blocks){
+    const lines = b.split('\n');
+    const i = lines.findIndex(l => l.includes('-->'));
+    if(i < 0) continue;
+    const parts = lines[i].split('-->');
+    const s = tToSec(parts[0]);
+    const e = tToSec((parts[1] || '').trim().split(/\s+/)[0]);
+    if(isNaN(s) || isNaN(e)) continue;
+    const text = cleanText(lines.slice(i + 1).join('\n'));
+    if(text) cues.push({ s, e, text });
+  }
+  return cues;
+}
+function parseAssFile(txt){
+  const cues = []; let fmt = null, inEv = false;
+  for(const raw of txt.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n')){
+    const line = raw.trim();
+    if(/^\[events\]/i.test(line)){ inEv = true; continue; }
+    if(/^\[/.test(line)){ inEv = false; continue; }
+    if(!inEv) continue;
+    if(/^format\s*:/i.test(line)){ fmt = line.slice(line.indexOf(':') + 1).split(',').map(x => x.trim().toLowerCase()); continue; }
+    if(/^dialogue\s*:/i.test(line) && fmt){
+      const p = splitN(line.slice(line.indexOf(':') + 1), fmt.length);
+      const s = tToSec(p[fmt.indexOf('start')] || ''), e = tToSec(p[fmt.indexOf('end')] || '');
+      const text = cleanText(p[fmt.indexOf('text')] || '');
+      if(!isNaN(s) && !isNaN(e) && text) cues.push({ s, e, text });
+    }
+  }
+  return cues;
+}
+function finalizeCues(cues){
+  cues.sort((a, b) => a.s - b.s);
+  for(let i = 0; i < cues.length; i++){
+    const c = cues[i];
+    if(!(c.e > c.s)){
+      const nx = cues[i + 1];
+      c.e = nx && nx.s > c.s ? Math.min(nx.s, c.s + 6) : c.s + 4;
+    }
+  }
+  return cues;
+}
+function cueAt(cues, t){
+  if(!cues || !cues.length) return '';
+  let lo = 0, hi = cues.length - 1, idx = -1;
+  while(lo <= hi){ const mid = (lo + hi) >> 1; if(cues[mid].s <= t){ idx = mid; lo = mid + 1; } else hi = mid - 1; }
+  const out = [];
+  for(let i = idx; i >= 0 && i > idx - 40; i--){
+    if(cues[i].e > t && !out.includes(cues[i].text)) out.unshift(cues[i].text);
+  }
+  return out.join('\n');
+}
+async function readTextFile(f){
+  const buf = new Uint8Array(await f.arrayBuffer());
+  if(buf[0] === 0xFF && buf[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+  if(buf[0] === 0xFE && buf[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch(e){ return new TextDecoder('windows-1252').decode(buf); }
+}
+function renderSub(el, text){
+  el.textContent = '';
+  if(!text) return;
+  const span = document.createElement('span');
+  span.textContent = text;
+  el.appendChild(span);
+}
+const LANGS = { eng:'English', en:'English', ben:'বাংলা', bn:'বাংলা', hin:'Hindi', hi:'Hindi', urd:'Urdu', ur:'Urdu',
+  tam:'Tamil', tel:'Telugu', mal:'Malayalam', kan:'Kannada', jpn:'Japanese', ja:'Japanese', kor:'Korean', ko:'Korean',
+  chi:'Chinese', zho:'Chinese', zh:'Chinese', spa:'Spanish', es:'Spanish', fre:'French', fra:'French', fr:'French',
+  ger:'German', deu:'German', de:'German', ara:'Arabic', ar:'Arabic', rus:'Russian', ru:'Russian', ita:'Italian',
+  por:'Portuguese', tur:'Turkish', ind:'Indonesian', may:'Malay', msa:'Malay', tha:'Thai', vie:'Vietnamese', und:'' };
+function langName(code){
+  if(!code) return '';
+  const c = String(code).toLowerCase();
+  return (c in LANGS) ? LANGS[c] : (LANGS[c.split('-')[0]] !== undefined ? LANGS[c.split('-')[0]] : code);
+}
+function trackLabel(t, i, word){
+  const parts = [];
+  if(t.name) parts.push(t.name);
+  const ln = langName(t.lang);
+  if(ln && !(t.name || '').toLowerCase().includes(ln.toLowerCase())) parts.push(ln);
+  return (parts.join(' — ') || (word + ' ' + bnDigits(i + 1))) + (t.def ? ' ★' : '');
+}
+
+/* ---------- MKV ফাইলের ভেতর থেকে সাবটাইটেল বের করা ---------- */
+const MK = { EBML:0x1A45DFA3, Segment:0x18538067, Info:0x1549A966, TimecodeScale:0x2AD7B1, Tracks:0x1654AE6B,
+  TrackEntry:0xAE, TrackNumber:0xD7, TrackType:0x83, CodecID:0x86, Language:0x22B59C, LanguageBCP47:0x22B59D,
+  Name:0x536E, FlagDefault:0x88, ContentEncodings:0x6D80, ContentEncoding:0x6240, ContentCompression:0x5034,
+  ContentCompAlgo:0x4254, ContentCompSettings:0x4255, Cluster:0x1F43B675, Timecode:0xE7, SimpleBlock:0xA3,
+  BlockGroup:0xA0, Block:0xA1, BlockDuration:0x9B };
+const MK_TOP = new Set([0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0x1C53BB6B, 0x1941A469, 0x1043A770, 0x1254C367]);
+const TEXT_SUB = /^S_TEXT\//i;
+
+class BufReader {
+  constructor(file){ this.f = file; this.size = file.size; this.buf = null; this.s = 0; this.e = 0; }
+  async ensure(pos, len){
+    len = Math.min(len, this.size - pos);
+    if(len <= 0) return false;
+    if(this.buf && pos >= this.s && pos + len <= this.e) return true;
+    const end = Math.min(this.size, pos + Math.max(len, 8 * 1024 * 1024));
+    this.buf = new Uint8Array(await this.f.slice(pos, end).arrayBuffer());
+    this.s = pos; this.e = end;
+    return true;
+  }
+  u8(p){ return this.buf[p - this.s]; }
+  sub(p, l){ return this.buf.subarray(p - this.s, p - this.s + l); }
+}
+function hdrSync(r, pos){
+  let b = r.u8(pos); if(b === undefined) return null;
+  let len = 1; while(len <= 4 && !(b & (0x80 >> (len - 1)))) len++;
+  if(len > 4) return null;
+  let id = 0; for(let i = 0; i < len; i++) id = id * 256 + r.u8(pos + i);
+  let p = pos + len;
+  b = r.u8(p); if(b === undefined) return null;
+  let sl = 1; while(sl <= 8 && !(b & (0x80 >> (sl - 1)))) sl++;
+  if(sl > 8) return null;
+  const mask = 0xFF >> sl;
+  let size = b & mask, ones = (size === mask);
+  for(let i = 1; i < sl; i++){ const x = r.u8(p + i); size = size * 256 + x; if(x !== 0xFF) ones = false; }
+  p += sl;
+  if(ones) size = -1;
+  return { id, size, data: p, end: size < 0 ? -1 : p + size };
+}
+async function hdr(r, pos){ if(!(await r.ensure(pos, 12))) return null; return hdrSync(r, pos); }
+function uintAt(r, p, n){ let v = 0; for(let i = 0; i < n; i++) v = v * 256 + r.u8(p + i); return v; }
+function strAt(r, p, n){ return new TextDecoder().decode(r.sub(p, n)).replace(/\0+$/, ''); }
+function eachChild(r, start, end, fn){
+  let p = start;
+  while(p < end){ const e = hdrSync(r, p); if(!e || e.size < 0) break; fn(e); p = e.end; }
+}
+function parseTracks(r, start, end){
+  const tracks = [];
+  eachChild(r, start, end, te => {
+    if(te.id !== MK.TrackEntry) return;
+    const t = { num:0, type:0, codec:'', lang:'eng', name:'', def:true, comp:null };
+    eachChild(r, te.data, te.end, c => {
+      if(c.id === MK.TrackNumber) t.num = uintAt(r, c.data, c.size);
+      else if(c.id === MK.TrackType) t.type = uintAt(r, c.data, c.size);
+      else if(c.id === MK.CodecID) t.codec = strAt(r, c.data, c.size);
+      else if(c.id === MK.Language) t.lang = strAt(r, c.data, c.size);
+      else if(c.id === MK.LanguageBCP47) t.lang = strAt(r, c.data, c.size);
+      else if(c.id === MK.Name) t.name = strAt(r, c.data, c.size);
+      else if(c.id === MK.FlagDefault) t.def = uintAt(r, c.data, c.size) === 1;
+      else if(c.id === MK.ContentEncodings){
+        eachChild(r, c.data, c.end, enc => {
+          if(enc.id !== MK.ContentEncoding) return;
+          eachChild(r, enc.data, enc.end, cc => {
+            if(cc.id !== MK.ContentCompression) return;
+            const comp = { algo: 0, settings: null };
+            eachChild(r, cc.data, cc.end, x => {
+              if(x.id === MK.ContentCompAlgo) comp.algo = uintAt(r, x.data, x.size);
+              else if(x.id === MK.ContentCompSettings) comp.settings = r.sub(x.data, x.size).slice();
+            });
+            t.comp = comp;
+          });
+        });
+      }
+    });
+    tracks.push(t);
+  });
+  return tracks;
+}
+async function mkvProbe(file){
+  const r = new BufReader(file);
+  const h = await hdr(r, 0);
+  if(!h || h.id !== MK.EBML || h.size < 0) return null;
+  let pos = h.end, seg = null;
+  while(pos < file.size){
+    const e = await hdr(r, pos); if(!e) return null;
+    if(e.id === MK.Segment){ seg = e; break; }
+    if(e.size < 0) return null;
+    pos = e.end;
+  }
+  if(!seg) return null;
+  const info = { scale: 1000000, tracks: [], firstCluster: -1, segEnd: seg.size < 0 ? file.size : Math.min(file.size, seg.end) };
+  pos = seg.data;
+  while(pos < info.segEnd){
+    const e = await hdr(r, pos); if(!e) break;
+    if(e.id === MK.Cluster){ info.firstCluster = pos; break; }
+    if(e.size < 0) break;
+    if(e.id === MK.Info){
+      await r.ensure(e.data, e.size);
+      eachChild(r, e.data, e.end, c => { if(c.id === MK.TimecodeScale) info.scale = uintAt(r, c.data, c.size); });
+    } else if(e.id === MK.Tracks){
+      await r.ensure(e.data, e.size);
+      info.tracks = parseTracks(r, e.data, e.end);
+    }
+    pos = e.end;
+  }
+  return info;
+}
+async function decodeSubPayload(t, data){
+  let bytes = data;
+  if(t.comp){
+    if(t.comp.algo === 3){
+      const s = t.comp.settings || new Uint8Array(0);
+      const m = new Uint8Array(s.length + bytes.length); m.set(s); m.set(bytes, s.length); bytes = m;
+    } else if(t.comp.algo === 0){
+      bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    } else return '';
+  }
+  let txt = new TextDecoder('utf-8').decode(bytes);
+  if(/ASS|SSA/i.test(t.codec)) txt = splitN(txt, 9)[8] || '';
+  return cleanText(txt);
+}
+// সব টেক্সট সাবটাইটেল একবারে পড়ে ফেলে: ফলাফল Map(trackNumber → cues)
+async function mkvScanSubs(file, info, isCancelled, onProgress){
+  const r = new BufReader(file);
+  const want = new Map();
+  info.tracks.filter(t => t.type === 0x11 && TEXT_SUB.test(t.codec)).forEach(t => want.set(t.num, { t, raw: [] }));
+  const out = new Map();
+  if(!want.size || info.firstCluster < 0) return out;
+  const scale = info.scale / 1e9;
+  let pos = info.firstCluster, clusterTc = 0, lastReport = 0;
+  const stack = [];
+  const addRaw = (blk, dur) => {
+    const w = want.get(blk.num); if(!w) return;
+    w.raw.push({ s: blk.tc * scale, e: dur != null ? (blk.tc + dur) * scale : NaN, data: blk.data });
+  };
+  const closeTop = () => { const m = stack.pop(); if(m && m.id === MK.BlockGroup && m.block) addRaw(m.block, m.dur); };
+  async function readBlock(e){
+    await r.ensure(e.data, Math.min(e.size, 16));
+    let p = e.data;
+    const b = r.u8(p); let l = 1; while(l <= 8 && !(b & (0x80 >> (l - 1)))) l++;
+    let num = b & (0xFF >> l); for(let i = 1; i < l; i++) num = num * 256 + r.u8(p + i);
+    p += l;
+    if(!want.has(num)) return null;
+    let rel = (r.u8(p) << 8) | r.u8(p + 1); if(rel >= 0x8000) rel -= 0x10000;
+    const flags = r.u8(p + 2); p += 3;
+    if(flags & 0x06) return null; // লেসিং — সাবটাইটেলে প্রায় হয় না
+    const len = e.end - p;
+    if(len <= 0) return null;
+    await r.ensure(p, len);
+    return { num, tc: clusterTc + rel, data: r.sub(p, len).slice() };
+  }
+  while(pos < info.segEnd){
+    if(isCancelled()) return null;
+    while(stack.length && stack[stack.length - 1].end >= 0 && pos >= stack[stack.length - 1].end) closeTop();
+    const e = await hdr(r, pos); if(!e) break;
+    if(MK_TOP.has(e.id)) while(stack.length) closeTop();
+    if(e.id === MK.Cluster){ stack.push({ id: e.id, end: e.end }); clusterTc = 0; pos = e.data; continue; }
+    if(e.size < 0) break;
+    if(e.id === MK.BlockGroup){ stack.push({ id: e.id, end: e.end, block: null, dur: null }); pos = e.data; continue; }
+    if(e.id === MK.Timecode){ await r.ensure(e.data, e.size); clusterTc = uintAt(r, e.data, e.size); }
+    else if(e.id === MK.SimpleBlock || e.id === MK.Block){
+      const blk = await readBlock(e);
+      if(blk){
+        const top = stack[stack.length - 1];
+        if(e.id === MK.Block && top && top.id === MK.BlockGroup) top.block = blk; else addRaw(blk, null);
+      }
+    } else if(e.id === MK.BlockDuration){
+      await r.ensure(e.data, e.size);
+      const top = stack[stack.length - 1];
+      if(top && top.id === MK.BlockGroup) top.dur = uintAt(r, e.data, e.size);
+    }
+    pos = e.end;
+    if(pos - lastReport > 16 * 1024 * 1024){ lastReport = pos; onProgress(pos / file.size); }
+  }
+  while(stack.length) closeTop();
+  for(const [num, w] of want){
+    const cues = [];
+    for(const x of w.raw){
+      try { const text = await decodeSubPayload(w.t, x.data); if(text) cues.push({ s: x.s, e: x.e, text }); } catch(err){}
+    }
+    out.set(num, finalizeCues(cues));
+  }
+  onProgress(1);
+  return out;
+}
+
+/* ======================================================================
    HOST — যে মুভি চালাবে
    ====================================================================== */
 function startHost(){
@@ -383,7 +736,9 @@ function startHost(){
     hideAlert($('formatWarn'));
     movie.src = objUrl;
     $('previewBox').classList.remove('hidden');
+    $('saCard').classList.remove('hidden');
     movie.load();
+    resetSubsForMovie(f);
   });
   movie.addEventListener('error', () => {
     showAlert($('formatWarn'), 'এই ফাইলটা Chrome চালাতে পারছে না। সাধারণত <b>MP4</b> (H.264) ফাইল সবচেয়ে ভালো চলে। কিছু MKV বা পুরোনো AVI ফাইলে সমস্যা হয়।');
@@ -396,7 +751,168 @@ function startHost(){
     sendState();
     maybeStartMovieCall();
     applyQuality();
+    refreshAudio();
   });
+
+  /* --- সাবটাইটেল --- */
+  const subSel = $('subSel'), hostSub = $('hostSub');
+  let mkvInfo = null, mkvCues = null, scanning = false, movieToken = 0;
+  const extSubs = [];           // আলাদা ফাইল থেকে আনা সাবটাইটেল
+  let activeCues = null, subOffset = 0, lastSub = null;
+
+  function rebuildSubSelect(keep){
+    const cur = keep || subSel.value;
+    subSel.innerHTML = '';
+    const add = (v, label, dis) => { const o = document.createElement('option'); o.value = v; o.textContent = label; o.disabled = !!dis; subSel.appendChild(o); };
+    add('off', 'বন্ধ');
+    if(mkvInfo){
+      const subs = mkvInfo.tracks.filter(t => t.type === 0x11);
+      subs.forEach((t, i) => {
+        const text = TEXT_SUB.test(t.codec);
+        add('mkv:' + t.num, '🎞️ ' + trackLabel(t, i, 'সাবটাইটেল') + (text ? '' : ' (ছবি — পড়া যাবে না)'), !text);
+      });
+    }
+    extSubs.forEach((s, i) => add('ext:' + i, '📄 ' + s.name));
+    if([...subSel.options].some(o => o.value === cur && !o.disabled)) subSel.value = cur; else subSel.value = 'off';
+  }
+  async function resetSubsForMovie(f){
+    movieToken++;
+    const my = movieToken;
+    mkvInfo = null; mkvCues = null; scanning = false; activeCues = null;
+    $('subScan').classList.add('hidden');
+    $('subInfo').textContent = '⏳ ফাইলের ভেতরে সাবটাইটেল খুঁজছি…';
+    rebuildSubSelect('off');
+    let info = null;
+    try { info = await mkvProbe(f); } catch(e){ console.warn('mkv probe', e); }
+    if(my !== movieToken) return;
+    mkvInfo = info;
+    rebuildSubSelect('off');
+    if(!info){
+      $('subInfo').textContent = 'এই ফাইলের ভেতরের সাবটাইটেল পড়া যায় না (শুধু MKV ফাইল থেকে পড়া যায়)। আলাদা .srt ফাইল দিতে পারো।';
+    } else {
+      const subs = info.tracks.filter(t => t.type === 0x11);
+      const txt = subs.filter(t => TEXT_SUB.test(t.codec));
+      if(!subs.length) $('subInfo').textContent = 'ফাইলের ভেতরে কোনো সাবটাইটেল নেই। আলাদা .srt ফাইল দিতে পারো।';
+      else if(!txt.length) $('subInfo').textContent = 'ফাইলের ভেতরের সাবটাইটেলগুলো ছবি হিসেবে রাখা (PGS/VobSub) — পড়া যাবে না। আলাদা .srt ফাইল দাও।';
+      else $('subInfo').textContent = 'ফাইলের ভেতরে ' + bnDigits(txt.length) + 'টা সাবটাইটেল পাওয়া গেছে — উপরের তালিকা থেকে বাছাই করো।';
+    }
+    refreshAudio();
+  }
+  async function ensureMkvScan(){
+    if(mkvCues) return true;
+    if(scanning) return false;
+    const f = fileInput.files && fileInput.files[0];
+    if(!f || !mkvInfo) return false;
+    const my = movieToken;
+    scanning = true;
+    subSel.disabled = true;
+    $('subScan').classList.remove('hidden');
+    $('subBar').style.width = '0%';
+    $('subScanTxt').textContent = '⏳ ফাইল থেকে সাবটাইটেল বের করছি… (একবারই লাগবে)';
+    let res = null;
+    try {
+      res = await mkvScanSubs(f, mkvInfo, () => my !== movieToken, p => {
+        $('subBar').style.width = Math.round(p * 100) + '%';
+        $('subScanTxt').textContent = '⏳ ফাইল থেকে সাবটাইটেল বের করছি… ' + bnDigits(Math.round(p * 100)) + '%';
+      });
+    } catch(e){ console.warn('mkv scan', e); }
+    scanning = false;
+    subSel.disabled = false;
+    if(my !== movieToken) return false;
+    if(!res){ $('subScanTxt').textContent = '❌ সাবটাইটেল বের করা যায়নি। আলাদা .srt ফাইল দিয়ে চেষ্টা করো।'; return false; }
+    mkvCues = res;
+    const total = [...res.values()].reduce((a, c) => a + c.length, 0);
+    $('subScanTxt').textContent = total ? '✅ সাবটাইটেল তৈরি' : '❌ সাবটাইটেলে কোনো লেখা পাওয়া যায়নি।';
+    setTimeout(() => { if(mkvCues) $('subScan').classList.add('hidden'); }, 2500);
+    return true;
+  }
+  subSel.addEventListener('change', async () => {
+    const v = subSel.value;
+    if(v === 'off'){ activeCues = null; return; }
+    if(v.startsWith('ext:')){ activeCues = extSubs[+v.slice(4)].cues; return; }
+    if(v.startsWith('mkv:')){
+      activeCues = null;
+      const ok = await ensureMkvScan();
+      if(ok && subSel.value === v) activeCues = mkvCues.get(+v.slice(4)) || [];
+    }
+  });
+  $('subFile').addEventListener('change', async () => {
+    const f = $('subFile').files && $('subFile').files[0];
+    if(!f) return;
+    try {
+      const txt = await readTextFile(f);
+      let cues = /\.(ass|ssa)$/i.test(f.name) || /^\s*\[script info\]/i.test(txt) ? parseAssFile(txt) : parseSrtVtt(txt);
+      cues = finalizeCues(cues);
+      if(!cues.length){ alert('এই ফাইলে কোনো সাবটাইটেল পাওয়া যায়নি। ঠিক .srt ফাইল কিনা দেখো।'); return; }
+      extSubs.push({ name: f.name, cues });
+      rebuildSubSelect('ext:' + (extSubs.length - 1));
+      activeCues = cues;
+      $('subInfo').textContent = '✅ "' + f.name + '" যুক্ত হয়েছে (' + bnDigits(cues.length) + ' লাইন)।';
+    } catch(e){ alert('ফাইলটা পড়া যায়নি।'); }
+    $('subFile').value = '';
+  });
+  const paintOff = () => {
+    $('subOff').textContent = subOffset === 0 ? 'সময় ঠিক আছে'
+      : (subOffset > 0 ? '+' : '−') + bnDigits(Math.abs(subOffset).toFixed(1)) + ' সে.';
+  };
+  $('subPlus').onclick = () => { subOffset = Math.round((subOffset + 0.5) * 10) / 10; paintOff(); };
+  $('subMinus').onclick = () => { subOffset = Math.round((subOffset - 0.5) * 10) / 10; paintOff(); };
+  $('subMine').addEventListener('change', () => renderSub(hostSub, $('subMine').checked ? lastSub : ''));
+  function sendSub(){
+    if(!viewerConn || !viewerConn.open) return;
+    try { viewerConn.send({ t: 'sub', text: lastSub || '' }); } catch(e){}
+  }
+  setInterval(() => {
+    const text = activeCues ? cueAt(activeCues, movie.currentTime - subOffset) : '';
+    if(text === lastSub) return;
+    lastSub = text;
+    renderSub(hostSub, $('subMine').checked ? text : '');
+    sendSub();
+  }, 150);
+
+  /* --- অডিও ভাষা বাছাই --- */
+  const audSel = $('audSel');
+  function refreshAudio(){
+    const at = movie.audioTracks;
+    const mk = mkvInfo ? mkvInfo.tracks.filter(t => t.type === 2) : [];
+    const msgs = [];
+    if(at && at.length > 1){
+      audSel.innerHTML = '';
+      for(let i = 0; i < at.length; i++){
+        const o = document.createElement('option');
+        o.value = i;
+        const t = at[i];
+        o.textContent = (mk[i] ? trackLabel(mk[i], i, 'অডিও') : '') || [t.label, langName(t.language)].filter(Boolean).join(' — ') || ('অডিও ' + bnDigits(i + 1));
+        if(t.enabled) o.selected = true;
+        audSel.appendChild(o);
+      }
+      $('audBox').classList.remove('hidden');
+    } else {
+      $('audBox').classList.add('hidden');
+      if(mk.length > 1){
+        msgs.push('🔊 এই ফাইলে ' + bnDigits(mk.length) + 'টা অডিও আছে (' + mk.map((t, i) => trackLabel(t, i, 'অডিও')).join(', ') +
+          '), কিন্তু Chrome এখন শুধু প্রথমটা চালাচ্ছে।<br><b>বদলাতে চাইলে:</b> Chrome-এর ঠিকানার ঘরে <b>chrome://flags</b> লিখে খোলো → সার্চে লেখো <b>Experimental Web Platform features</b> → <b>Enabled</b> করো → নিচের <b>Relaunch</b> চাপো। তারপর এই পেজে এসে মুভি ফাইলটা আবার বাছাই করো — এখানে অডিও বাছাইয়ের তালিকা আসবে।<br>তাতেও না এলে ল্যাপটপে ফ্রি অ্যাপ <b>MKVToolNix</b> দিয়ে শুধু পছন্দের অডিও রেখে নতুন ফাইল বানাও।');
+      }
+    }
+    const bad = mk.filter(t => /^A_(AC3|EAC3|E-AC-3|DTS|TRUEHD|MLP)/i.test(t.codec));
+    if(bad.length){
+      msgs.push('⚠️ ' + bad.map((t, i) => trackLabel(t, mk.indexOf(t), 'অডিও') + ' (' + t.codec.replace(/^A_/, '') + ')').join(', ') +
+        ' — এই ধরনের অডিও Chrome-এ নাও বাজতে পারে। ভিডিও চলে কিন্তু শব্দ না এলে অন্য অডিও বাছাই করো, বা MKVToolNix / অন্য ফাইল ব্যবহার করো।');
+    }
+    if(msgs.length) showAlert($('audInfo'), msgs.join('<br><br>'), true); else hideAlert($('audInfo'));
+  }
+  audSel.addEventListener('change', () => {
+    const at = movie.audioTracks; if(!at) return;
+    const idx = +audSel.value;
+    const wasPlaying = !movie.paused;
+    for(let i = 0; i < at.length; i++) at[i].enabled = (i === idx);
+    if(wasPlaying) movie.play().catch(()=>{});
+    scheduleTrackRefresh();
+  });
+  if(movie.audioTracks){
+    movie.audioTracks.addEventListener('addtrack', refreshAudio);
+    movie.audioTracks.addEventListener('removetrack', refreshAudio);
+  }
 
   /* --- ভিডিও থেকে লাইভ স্ট্রিম --- */
   function ensureCapture(){
@@ -552,9 +1068,10 @@ function startHost(){
         viewerConn = conn;
         setSt(hPeer, 'যুক্ত হয়েছে ❤️', 'ok');
         sendState();
+        sendSub();
         startMovieCall();
       });
-      conn.on('data', d => { if(d && d.t === 'hello') sendState(); });
+      conn.on('data', d => { if(d && d.t === 'hello'){ sendState(); sendSub(); } });
       conn.on('close', () => {
         if(viewerConn === conn){
           viewerConn = null;
@@ -671,7 +1188,11 @@ function startViewer(){
         voiceCall = peer.call(HOST, micStream || silentStream(), { metadata: { kind: 'voice' } });
         if(voiceCall) voiceCall.on('stream', s => playVoice(s));
       });
-      conn.on('data', d => { if(d && d.t === 'state') onState(d); });
+      conn.on('data', d => {
+        if(!d) return;
+        if(d.t === 'state') onState(d);
+        else if(d.t === 'sub'){ subText = d.text || ''; paintSub(); }
+      });
       conn.on('close', () => {
         setSt(vPeer, 'সংযোগ বিচ্ছিন্ন', 'bad');
         setOverlay('😕 সংযোগ কেটে গেছে।<br><small>নিচে "🔄 আবার যুক্ত হও" চাপো</small>');
@@ -726,6 +1247,20 @@ function startViewer(){
     if(overlay.classList.contains('click')) return;
     setOverlay(d.playing ? '' : pausedHtml());
   }
+
+  /* --- সাবটাইটেল (দর্শকের দিক) --- */
+  let subText = '';
+  let subOn = localStorage.getItem('mt_subon') !== '0';
+  let subScale = parseFloat(localStorage.getItem('mt_subscale')) || 1;
+  function paintSub(){
+    renderSub($('viewSub'), subOn ? subText : '');
+    $('vSubBtn').textContent = subOn ? '💬 সাবটাইটেল: চালু (চাপলে বন্ধ)' : '💬 সাবটাইটেল: বন্ধ (চাপলে চালু)';
+    $('stage').style.setProperty('--ss', subScale);
+  }
+  $('vSubBtn').onclick = () => { subOn = !subOn; localStorage.setItem('mt_subon', subOn ? '1' : '0'); paintSub(); };
+  $('vSubBig').onclick = () => { subScale = Math.min(2.2, +(subScale + 0.15).toFixed(2)); localStorage.setItem('mt_subscale', subScale); paintSub(); };
+  $('vSubSmall').onclick = () => { subScale = Math.max(0.6, +(subScale - 0.15).toFixed(2)); localStorage.setItem('mt_subscale', subScale); paintSub(); };
+  paintSub();
 
   /* --- ফুলস্ক্রিন --- */
   async function goFull(){
