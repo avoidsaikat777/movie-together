@@ -85,6 +85,8 @@
   .epRow .epNo{background:var(--accent2); border-radius:8px; min-width:34px; height:34px; flex:none;
     display:flex; align-items:center; justify-content:center; font-weight:700}
   .epRow .epName{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+  .epRow .epNames{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+  .epRow .epFile{font-size:.8rem; opacity:.6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .epRow .epSize{opacity:.7; font-size:.85rem; white-space:nowrap; flex:none}
   .epRow.active{border-color:var(--accent2); background:#2c3450}
   .chk input{width:20px; height:20px; accent-color:var(--accent)}
@@ -126,7 +128,7 @@
     <!-- সিরিজ — ২টার বেশি ফাইল বাছাই করলেই দেখায় -->
     <div class="card hidden" id="seriesCard">
       <h2>📺 সিরিজ — এপিসোড বাছাই করো</h2>
-      <p class="note">নাম দেখে এপিসোড চাপো — সিরিয়াল ঠিক রাখা আছে (১, ২, ৩…)। একটা শেষ হলে পরেরটা নিজে নিজে চলবে।</p>
+      <p class="note">ফাইলের ভেতরের নাম (টাইটেল) পড়ে এপিসোড সাজানো হয় — নাম না থাকলে বাছাইয়ের ক্রমটাই থাকবে। একটা শেষ হলে পরেরটা নিজে নিজে চলবে।</p>
       <div id="seriesList"></div>
       <div class="row" style="margin-top:10px">
         <button id="nextEpBtn">⏭ পরের এপিসোড</button>
@@ -779,7 +781,7 @@ function trackLabel(t, i, word){
 }
 
 /* ---------- MKV ফাইলের ভেতর থেকে সাবটাইটেল বের করা ---------- */
-const MK = { EBML:0x1A45DFA3, Segment:0x18538067, Info:0x1549A966, TimecodeScale:0x2AD7B1, Tracks:0x1654AE6B,
+const MK = { EBML:0x1A45DFA3, Segment:0x18538067, Info:0x1549A966, TimecodeScale:0x2AD7B1, Title:0x7BA9, Tracks:0x1654AE6B,
   TrackEntry:0xAE, TrackNumber:0xD7, TrackType:0x83, CodecID:0x86, Language:0x22B59C, LanguageBCP47:0x22B59D,
   Name:0x536E, FlagDefault:0x88, ContentEncodings:0x6D80, ContentEncoding:0x6240, ContentCompression:0x5034,
   ContentCompAlgo:0x4254, ContentCompSettings:0x4255, Cluster:0x1F43B675, Timecode:0xE7, SimpleBlock:0xA3,
@@ -868,7 +870,7 @@ async function mkvProbe(file){
     pos = e.end;
   }
   if(!seg) return null;
-  const info = { scale: 1000000, tracks: [], firstCluster: -1, segEnd: seg.size < 0 ? file.size : Math.min(file.size, seg.end) };
+  const info = { scale: 1000000, title: '', tracks: [], firstCluster: -1, segEnd: seg.size < 0 ? file.size : Math.min(file.size, seg.end) };
   pos = seg.data;
   while(pos < info.segEnd){
     const e = await hdr(r, pos); if(!e) break;
@@ -876,7 +878,12 @@ async function mkvProbe(file){
     if(e.size < 0) break;
     if(e.id === MK.Info){
       await r.ensure(e.data, e.size);
-      eachChild(r, e.data, e.end, c => { if(c.id === MK.TimecodeScale) info.scale = uintAt(r, c.data, c.size); });
+      // Title (0x7BA9): ফাইলের ভেতরের নাম — যেমন "The Remarried Empress 2026 S01E08 …"।
+      // Info ফাইলের শুরুতেই থাকে, তাই এটা পড়তে বাড়তি কিছু লাগে না।
+      eachChild(r, e.data, e.end, c => {
+        if(c.id === MK.TimecodeScale) info.scale = uintAt(r, c.data, c.size);
+        else if(c.id === MK.Title) info.title = strAt(r, c.data, c.size);
+      });
     } else if(e.id === MK.Tracks){
       await r.ensure(e.data, e.size);
       info.tracks = parseTracks(r, e.data, e.end);
@@ -986,10 +993,63 @@ function startHost(){
      loadMovieFile(f) — একটা ফাইল চালানোর কাজ, আগে change হ্যান্ডলারে যা ছিল
      ঠিক সেটাই (নাম দেখানো, সাবটাইটেল খোঁজা, অডিও পরীক্ষা, ঠিক করা অডিও রিসেট)। */
   let currentMovieFile = null;  // এখন যেটা চলছে — সিরিজেও এটাই আসল ফাইল
-  let seriesFiles = [];         // সিরিজ বাছাই করলে নাম দিয়ে সাজানো ফাইলগুলো
+  let seriesFiles = [];         // সিরিজ বাছাই করলে সাজানো ফাইলগুলো (বাছাইয়ের ক্রম / এপিসোড ক্রম)
   let seriesIndex = -1;         // seriesFiles-এ বর্তমান এপিসোড (-1 = সিরিজ নয়)
-  // সংখ্যাসহ নাম সাজানো — Episode 10 যাবে Episode 9-এর পরে, 1-এর পরে নয়।
-  const naturalSort = new Intl.Collator(undefined, { numeric: true });
+  /* --- সিরিজের আসল নাম (MKV টাইটেল) ও এপিসোড নম্বর ---
+     ফাইলের নাম অনেক সময় অর্থহীন সংখ্যা হয় (15102.mkv), কিন্তু MKV-র ভেতরের
+     Title-এ আসল নাম থাকে ("… S01E08 …")। টাইটেল পড়ে এপিসোড বের করা হয়;
+     টাইটেল না থাকলে ফাইলের নাম থেকেই E নম্বর খোঁজা হয়। */
+  const seriesMeta = new Map(); // File → {title, ep, season, state:'pending'|'done'}
+  function getSeriesMeta(f){
+    let m = seriesMeta.get(f);
+    if(!m){ m = { title: '', ep: null, season: null, state: 'pending' }; seriesMeta.set(f, m); }
+    return m;
+  }
+  function parseEpisode(text){
+    if(!text) return { season: null, ep: null };
+    let m = /S(\d{1,2})\s*E(\d{1,3})/i.exec(text);
+    if(m) return { season: +m[1], ep: +m[2] };
+    m = /\bE(\d{1,3})\b/i.exec(text);
+    if(m) return { season: null, ep: +m[1] };
+    m = /(?:episode|ep\.?)\s*(\d{1,3})/i.exec(text);
+    if(m) return { season: null, ep: +m[1] };
+    return { season: null, ep: null };
+  }
+  function displayTitle(f){
+    if(!f) return '';
+    const m = seriesMeta.get(f);
+    return (m && m.title) || f.name;
+  }
+  function setSeriesTitle(f, title){
+    const m = getSeriesMeta(f);
+    m.title = (title || '').trim();
+    // টাইটেল থেকে এপিসোড নাও; টাইটেলে না থাকলে ফাইলের নাম থেকে নাও।
+    const pt = parseEpisode(m.title), pf = parseEpisode(f.name);
+    m.ep = pt.ep != null ? pt.ep : pf.ep;
+    m.season = pt.season != null ? pt.season : pf.season;
+    m.state = 'done';
+  }
+  // এপিসোড ক্রমে সাজাও: কমপক্ষে ২টা ফাইলে এপিসোড নম্বর থাকলেই এপিসোড দিয়ে
+  // সাজানো হয় (নম্বরওয়ালা আগে, তারপর নম্বরহীনরা বাছাইয়ের ক্রমে); নইলে
+  // বাছাইয়ের ক্রমটাই থাকে — ফাইলের নাম দিয়ে সাজানো আর হয় না, কারণ
+  // 15102.mkv-র মতো সংখ্যা-নাম এপিসোডের ক্রম বোঝায় না (এটাই আগের বাগ)।
+  function sortSeriesFiles(files){
+    const items = files.map((f, i) => ({ f, i, meta: getSeriesMeta(f) }));
+    const numbered = items.filter(x => x.meta.ep != null).length;
+    if(numbered < 2) return files.slice();
+    return items.slice().sort((a, b) => {
+      const ae = a.meta.ep, be = b.meta.ep;
+      if(ae != null && be != null){
+        const as = a.meta.season == null ? 0 : a.meta.season, bs = b.meta.season == null ? 0 : b.meta.season;
+        if(as !== bs) return as - bs;
+        if(ae !== be) return ae - be;
+        return a.i - b.i;
+      }
+      if(ae != null) return -1;
+      if(be != null) return 1;
+      return a.i - b.i;
+    }).map(x => x.f);
+  }
 
   function loadMovieFile(f, autoplay){
     if(!f) return;
@@ -1012,27 +1072,97 @@ function startHost(){
     $('nextEpBtn2').classList.toggle('hidden', seriesFiles.length <= 1);
     $('nextEpBtn2').disabled = !hasNext;
   }
+  const rowByFile = new Map(); // File → {row, badge, name, file} — সারি জায়গায় আপডেট করার জন্য
+  function seriesRowTexts(f, i){
+    const meta = getSeriesMeta(f);
+    const badge = meta.ep != null ? ('E' + String(meta.ep).padStart(2, '0')) : bnDigits(i + 1);
+    const fileLine = (meta.state === 'pending' && /\.mk[va]$/i.test(f.name))
+      ? (f.name + ' · ⏳ নাম পড়ছি…') : f.name;
+    return { badge, name: displayTitle(f), fileLine };
+  }
   function renderSeriesList(){
     const list = $('seriesList');
     list.innerHTML = '';
+    rowByFile.clear();
     seriesFiles.forEach((f, i) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'epRow' + (i === seriesIndex ? ' active' : '');
-      const no = document.createElement('span'); no.className = 'epNo'; no.textContent = bnDigits(i + 1);
-      const nm = document.createElement('span'); nm.className = 'epName'; nm.textContent = f.name;
+      const t = seriesRowTexts(f, i);
+      const no = document.createElement('span'); no.className = 'epNo'; no.textContent = t.badge;
+      const names = document.createElement('span'); names.className = 'epNames';
+      const nm = document.createElement('span'); nm.className = 'epName'; nm.textContent = t.name;
+      const fl = document.createElement('span'); fl.className = 'epFile'; fl.textContent = t.fileLine;
+      names.append(nm, fl);
       const sz = document.createElement('span'); sz.className = 'epSize'; sz.textContent = bnDigits((f.size / 1048576).toFixed(0)) + ' MB';
-      b.append(no, nm, sz);
+      b.append(no, names, sz);
       b.addEventListener('click', () => playEpisode(i, true));
       list.appendChild(b);
+      rowByFile.set(f, { row: b, badge: no, name: nm, file: fl });
     });
     updateNextButtons();
+  }
+  // একটা সারি জায়গাতেই আপডেট করো — পুরো তালিকা নতুন করে বানানো লাগে না,
+  // আর চলমান ভিডিওতে হাত পড়ে না।
+  function updateSeriesRow(f){
+    const r = rowByFile.get(f); if(!r) return;
+    const i = seriesFiles.indexOf(f);
+    const t = seriesRowTexts(f, i < 0 ? 0 : i);
+    r.badge.textContent = t.badge;
+    r.name.textContent = t.name;
+    r.file.textContent = t.fileLine;
+    r.row.classList.toggle('active', i >= 0 && i === seriesIndex);
+  }
+  // একটা ফাইলের টাইটেল এলো: ক্রম বদলে গেলে তালিকা আবার সাজাও (চলমান এপিসোডের
+  // জায়গা ধরে রেখে), না বদলালে শুধু ওই সারিটা আপডেট করো।
+  function onSeriesTitleReady(f){
+    if(!seriesFiles.includes(f)) return;
+    const before = seriesFiles.slice();
+    const sorted = sortSeriesFiles(seriesFiles);
+    if(sorted.some((x, i) => x !== before[i])){
+      const cur = seriesIndex >= 0 ? before[seriesIndex] : null;
+      seriesFiles = sorted;
+      seriesIndex = cur ? seriesFiles.indexOf(cur) : -1;
+      renderSeriesList();
+    } else {
+      updateSeriesRow(f);
+    }
+    if(seriesIndex >= 0 && seriesFiles[seriesIndex] === f){
+      $('seriesStatus').textContent = '▶ চলছে: ' + displayTitle(f);
+    }
+  }
+  // সিরিজের প্রতিটা MKV ফাইলের শুরুর অংশ (হেডার) পড়ে টাইটেল বের করো।
+  // একসাথে সর্বোচ্চ ৩টা — ফোনে চাপ কম পড়ে। চলমান এপিসোডে হাত পড়ে না।
+  let seriesProbeRun = 0;
+  async function probeSeriesTitles(){
+    const run = ++seriesProbeRun;
+    const queue = seriesFiles.slice();
+    let next = 0;
+    async function worker(){
+      while(next < queue.length){
+        const f = queue[next++];
+        if(run !== seriesProbeRun) return;
+        const meta = getSeriesMeta(f);
+        if(meta.state === 'done') continue;
+        if(/\.mk[va]$/i.test(f.name)){
+          try {
+            const info = await mkvProbe(f);
+            if(run !== seriesProbeRun) return;
+            setSeriesTitle(f, info && info.title ? info.title : '');
+          } catch(e){ setSeriesTitle(f, ''); }
+        } else {
+          setSeriesTitle(f, '');
+        }
+        if(seriesFiles.includes(f)) onSeriesTitleReady(f);
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
   }
   function playEpisode(i, auto){
     if(i < 0 || i >= seriesFiles.length) return;
     seriesIndex = i;
     renderSeriesList();
-    $('seriesStatus').textContent = '▶ চলছে: ' + seriesFiles[i].name;
+    $('seriesStatus').textContent = '▶ চলছে: ' + displayTitle(seriesFiles[i]);
     loadMovieFile(seriesFiles[i], auto);
   }
   function nextEpisode(){
@@ -1053,12 +1183,21 @@ function startHost(){
       loadMovieFile(files[0], false);
       return;
     }
-    // ২টার বেশি ফাইল — নাম দিয়ে সাজিয়ে তালিকা দেখাও, প্রথম এপিসোড চালাও।
-    seriesFiles = files.slice().sort((a, b) => naturalSort.compare(a.name, b.name));
+    // ২টার বেশি ফাইল — প্রথমে বাছাইয়ের ক্রমেই তালিকা দেখাও (ফাইলের নাম দিয়ে
+    // সাজানো নয় — 15102.mkv-র মতো নাম এপিসোডের ক্রম বোঝায় না), প্রথমটা চালাও।
+    // তারপর পেছনে প্রতিটা ফাইলের MKV টাইটেল পড়ে আসল নাম ও এপিসোড নম্বর
+    // দিয়ে তালিকাটা আবার সাজানো হবে।
+    seriesFiles = files.slice();
+    seriesFiles.forEach(f => {
+      const m = getSeriesMeta(f);
+      const p = parseEpisode(f.name);
+      m.ep = p.ep; m.season = p.season; m.state = 'pending';
+    });
     seriesIndex = 0;
     $('seriesCard').classList.remove('hidden');
     renderSeriesList();
     loadMovieFile(seriesFiles[0], false);
+    probeSeriesTitles();
   });
   movie.addEventListener('error', () => {
     showAlert($('formatWarn'), 'এই ফাইলটা Chrome চালাতে পারছে না। সাধারণত <b>MP4</b> (H.264) ফাইল সবচেয়ে ভালো চলে। কিছু MKV বা পুরোনো AVI ফাইলে সমস্যা হয়।');
@@ -1106,6 +1245,15 @@ function startHost(){
     try { info = await mkvProbe(f); } catch(e){ console.warn('mkv probe', e); }
     if(my !== movieToken) return;
     mkvInfo = info;
+    // চলমান ফাইলের MKV টাইটেল থাকলে সেটাও সিরিজের নামে বসাও — সিরিজের
+    // আলাদা প্রোব তখন এই ফাইলটা আর পড়বে না (state 'done' দেখে বাদ দেবে)।
+    if(info && info.title){
+      setSeriesTitle(f, info.title);
+      if(seriesFiles.includes(f)){
+        updateSeriesRow(f);
+        if(seriesFiles[seriesIndex] === f) $('seriesStatus').textContent = '▶ চলছে: ' + displayTitle(f);
+      }
+    }
     rebuildSubSelect('off');
     if(!info){
       $('subInfo').textContent = 'এই ফাইলের ভেতরের সাবটাইটেল পড়া যায় না (শুধু MKV ফাইল থেকে পড়া যায়)। আলাদা .srt ফাইল দিতে পারো।';
@@ -1794,7 +1942,7 @@ function startHost(){
     if(!viewerConn || !viewerConn.open) return;
     try {
       viewerConn.send({ t: 'state', playing: !movie.paused && !movie.ended, cur: movie.currentTime || 0,
-        dur: movie.duration || 0, title: (currentMovieFile ? currentMovieFile.name : '') });
+        dur: movie.duration || 0, title: displayTitle(currentMovieFile) });
     } catch(e){}
   }
 
