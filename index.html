@@ -76,6 +76,8 @@
   .offrow{display:grid; grid-template-columns:1fr 1.3fr 1fr; gap:8px; align-items:center; margin-top:10px}
   .offrow div{text-align:center; font-size:.9rem; color:var(--muted)}
   .chk{display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.95rem}
+  /* ফোনেই অডিও ঠিক করার কার্ড — সাবটাইটেল/অডিও কার্ডের নিচে দেখায় */
+  #fixAudioCard{border:1px solid #7c6cff}
   .chk input{width:20px; height:20px; accent-color:var(--accent)}
   .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:middle}
 </style>
@@ -137,6 +139,21 @@
         <select id="audSel"></select>
       </div>
       <div id="audInfo" class="alert info hidden"></div>
+
+      <!-- ফোনেই অডিও ঠিক করা — শুধু খারাপ অডিও কোডেক ধরা পড়লেই দেখায় (refreshAudio থেকে নিয়ন্ত্রিত হয়) -->
+      <div id="fixAudioCard" class="hidden" style="margin-top:14px; background:#232a3f; border-radius:12px; padding:12px">
+        <h2 style="font-size:1rem; margin:0 0 8px">🔊 অডিও ঠিক করো — ফোনেই</h2>
+        <p class="note" id="fixAudioInfo">শুধু শব্দটা (অডিও) AAC-তে বদলে যাবে — ভিডিও আবার বানানো হয় না, তাই ফাইলটা ফোনেই থাকবে আর ল্যাপটপ লাগবে না। প্রথমবার ইঞ্জিন (~৩২ MB) একবার ডাউনলোড হবে। ২ ঘণ্টার মুভির অডিও বদলাতে ফোনে কয়েক মিনিট লাগতে পারে। আউটপুটের জন্য ~১০০–২০০ MB খালি জায়গা লাগবে।</p>
+        <button class="primary" id="fixAudioBtn">🔊 অডিও ঠিক করো — ফোনেই</button>
+        <div class="row" style="margin-top:8px">
+          <button id="fixAudioUse" class="hidden">✅ ঠিক করা অডিও চালাও</button>
+          <button id="fixAudioOff" class="hidden">🔇 ঠিক করা অডিও বন্ধ করো</button>
+        </div>
+        <div class="bar hidden" id="fixAudioBarWrap" style="margin-top:10px"><div id="fixAudioBar"></div></div>
+        <p class="note" id="fixAudioStatus"></p>
+        <button id="fixAudioCancel" class="hidden">✕ বাতিল করো</button>
+        <audio id="fixedAudio" preload="auto" playsinline class="hidden"></audio>
+      </div>
     </div>
 
     <div class="card">
@@ -358,6 +375,114 @@ function hiFiAudio(sdp){
     });
   }
   return sdp.replace('a=rtpmap:' + pt + ' opus/48000/2', 'a=rtpmap:' + pt + ' opus/48000/2\r\na=fmtp:' + pt + ' ' + extra.join(';'));
+}
+
+/* ======================================================================
+   ffmpeg.wasm ওয়ার্কার — ফোনেই অডিও বদলানো (মূল পেজে লোড হয় না)
+   ----------------------------------------------------------------------
+   এই ফাংশনটা Blob Worker হিসেবে চলে; পেজ লোডের সময় ffmpeg একদম
+   নামে না — "অডিও ঠিক করো" চাপলেই শুধু ইঞ্জিন নামে।
+   ভেতরে চলা কমান্ড (ভিডিও আবার বানানো হয় না, শুধু অডিও):
+     ffmpeg -i <ইনপুট> -map 0:a:<নম্বর> -vn -c:a aac -b:a 192k out.m4a
+   বড় ফাইল (২–৫ GB): WORKERFS মাউন্ট থাকলে ffmpeg ফাইলটা ডিস্ক থেকে
+   টুকরো টুকরো পড়ে — পুরো ফাইল একবারে মেমোরিতে (writeFile/fetchFile)
+   ঢোকানো হয় না। WORKERFS না থাকলে ৫০০ MB-র নিচের ফাইলেই শুধু
+   মেমোরিতে লেখার পথ ব্যবহার হয়; তার চেয়ে বড় ফাইলে পরিষ্কার ভুল
+   জানানো হয়, চুপচাপ ব্যর্থ হয় না।
+   আউটপুট (~১০০–২০০ MB) ওয়ার্কারের ভেতরেই OPFS-এ লেখা হয়, মূল
+   থ্রেডে পুরো আউটপুট কপি করে পাঠানো হয় না। OPFS না থাকলে শুধু
+   তখনই বাফারটা ট্রান্সফার করা হয়।
+   ====================================================================== */
+function ffmpegFixWorker(){
+  'use strict';
+  let core = null;
+  function parseTime(s){
+    const m = /(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(s || '');
+    if(!m) return null;
+    return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
+  }
+  function post(type, extra){
+    const msg = { type: type };
+    if(extra) for(const k in extra) msg[k] = extra[k];
+    self.postMessage(msg);
+  }
+  self.onmessage = async function(ev){
+    const d = ev.data || {};
+    try {
+      post('stage', { label: '⏳ ইঞ্জিন নামছে… (প্রথমবার ~৩২ MB, একবারই লাগবে)' });
+      if(typeof self.importScripts === 'function') self.importScripts(d.coreURL);
+      if(typeof self.createFFmpegCore !== 'function') throw new Error('ffmpeg ইঞ্জিন লোড হয়নি (createFFmpegCore পাওয়া যায়নি)। ইন্টারনেট চেক করে আবার চেষ্টা করো।');
+      core = await self.createFFmpegCore({
+        locateFile: function(path){ return path && path.slice(-5) === '.wasm' ? d.wasmURL : path; },
+        print: function(){},
+        printErr: function(msg){
+          const t = parseTime(msg);
+          if(t !== null && d.duration > 0){
+            post('progress', { pct: Math.min(100, (t / d.duration) * 100), label: 'অডিও বদলাচ্ছে…' });
+          }
+        }
+      });
+      if(!core || !core.FS) throw new Error('ffmpeg ইঞ্জিন চালু করা যায়নি।');
+      const file = d.file;
+      if(!file) throw new Error('মুভি ফাইলটা আর পাওয়া যাচ্ছে না — আবার বাছাই করো।');
+      // --- ইনপুট: WORKERFS থাকলে ডিস্ক থেকে টুকরো টুকরো পড়বে ---
+      let inputPath = null, mounted = false;
+      try {
+        if(core.FS.filesystems && core.FS.filesystems.WORKERFS){
+          try { core.FS.mkdir('/in'); } catch(e){}
+          core.FS.mount(core.FS.filesystems.WORKERFS, { files: [file] }, '/in');
+          inputPath = '/in/' + file.name;
+          mounted = true;
+        }
+      } catch(e){ mounted = false; }
+      if(!mounted){
+        // ছোট ফাইলের (৫০০ MB-র নিচে) ফলব্যাক — পুরো ফাইল মেমোরিতে লেখা।
+        // বড় ফাইলে এটা করা মানেই ফোন হ্যাং / মেমোরি শেষ, তাই এখানে থামো।
+        if(file.size > 500 * 1024 * 1024){
+          throw new Error('এই ফোনে বড় ফাইল টুকরো করে পড়া যাচ্ছে না (WORKERFS নেই) — ৫ GB ফাইল একবারে মেমোরিতে ঢোকানো নিরাপদ নয়। ছোট ফাইল দিয়ে চেষ্টা করো, বা AAC অডিও আছে এমন ফাইল ব্যবহার করো।');
+        }
+        const buf = new Uint8Array(await file.arrayBuffer());
+        core.FS.writeFile('/input.bin', buf);
+        inputPath = '/input.bin';
+      }
+      post('stage', { label: '⏳ অডিও বদলাচ্ছে… ভিডিও আবার বানানো হচ্ছে না।' });
+      const args = ['-i', inputPath, '-map', '0:a:' + (d.trackIndex || 0), '-vn', '-c:a', 'aac', '-b:a', '192k', '/out.m4a'];
+      let code = 0;
+      try { code = core.callMain(args); }
+      catch(e){
+        // Emscripten exit-কে ভুল হিসেবে ছুড়ে দেয়; status 0 মানে সফল।
+        if(e && e.status === 0) code = 0;
+        else throw e;
+      }
+      if(mounted){ try { core.FS.unmount('/in'); } catch(e){} }
+      if(code !== 0) throw new Error('ffmpeg থেমে গেছে (কোড ' + code + ')। এই ফাইলে হয়তো অডিও ট্র্যাক নেই, বা ট্র্যাকের নম্বরটা মিলছে না।');
+      let out = null;
+      try { out = core.FS.readFile('/out.m4a'); } catch(e){ out = null; }
+      if(!out || !out.length) throw new Error('ঠিক করা অডিও তৈরি হয়নি — এই ফাইলে অডিও ট্র্যাক আছে কি না দেখো।');
+      try { core.FS.unlink('/out.m4a'); } catch(e){}
+      // --- আউটপুট: ওয়ার্কারের ভেতরেই OPFS-এ লেখো ---
+      let savedToOpfs = false;
+      try {
+        if(self.navigator && self.navigator.storage && self.navigator.storage.getDirectory){
+          const root = await self.navigator.storage.getDirectory();
+          const h = await root.getFileHandle(d.cacheKey, { create: true });
+          const w = await h.createWritable();
+          await w.write(out);
+          await w.close();
+          savedToOpfs = true;
+        }
+      } catch(e){ savedToOpfs = false; }
+      if(savedToOpfs){
+        post('done', { via: 'opfs', key: d.cacheKey, size: out.length });
+      } else {
+        // OPFS না থাকলে শুধু তখনই আউটপুট বাফারটা মূল থ্রেডে ট্রান্সফার করে পাঠাও।
+        self.postMessage({ type: 'done', via: 'transfer', key: d.cacheKey, size: out.length, data: out.buffer }, [out.buffer]);
+      }
+    } catch(e){
+      const msg = e && e.message ? e.message : String(e);
+      post('error', { message: msg });
+    }
+  };
 }
 
 /* ---------- স্ট্যাটাস পড়া (সরাসরি না রিলে, গতি) ---------- */
@@ -730,6 +855,7 @@ function startHost(){
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
     if(!f) return;
+    resetFixedAudio();
     if(objUrl) URL.revokeObjectURL(objUrl);
     objUrl = URL.createObjectURL(f);
     $('fileName').textContent = f.name + ' (' + bnDigits((f.size/1048576).toFixed(0)) + ' MB)';
@@ -896,10 +1022,20 @@ function startHost(){
     }
     const bad = mk.filter(t => /^A_(AC3|EAC3|E-AC-3|DTS|TRUEHD|MLP)/i.test(t.codec));
     if(bad.length){
+      // ফোনেই ঠিক করার উপায়টা সবার আগে, MKVToolNix-এর পরামর্শটা রেখেই।
+      msgs.push('📱 <b>ফোনেই ঠিক করা যায়:</b> নিচের "🔊 অডিও ঠিক করো — ফোনেই" বোতাম চাপো — শুধু শব্দটা AAC-তে বদলে যাবে, ভিডিও আবার বানাতে হবে না, ল্যাপটপ লাগবে না।');
       msgs.push('⚠️ ' + bad.map((t, i) => trackLabel(t, mk.indexOf(t), 'অডিও') + ' (' + t.codec.replace(/^A_/, '') + ')').join(', ') +
         ' — এই ধরনের অডিও Chrome-এ নাও বাজতে পারে। ভিডিও চলে কিন্তু শব্দ না এলে অন্য অডিও বাছাই করো, বা MKVToolNix / অন্য ফাইল ব্যবহার করো।');
     }
+    // MKV নয় এমন ফাইল (যেমন MP4): Chrome কোনো অডিও ট্র্যাকই দেখাতে না পারলে শব্দ বাজবে না বলে ধরা হয়।
+    // (AAC/Opus/Vorbis/MP3/FLAC থাকলে audioTracks-এ ট্র্যাক আসে, তখন এই সন্দেহ হয় না।)
+    const suspectNoAudio = !mkvInfo && at && at.length === 0 && movie.duration > 0 && movie.videoWidth > 0;
+    if(suspectNoAudio){
+      msgs.push('⚠️ এই ফাইলের শব্দ Chrome চালাতে পারছে না বলে মনে হচ্ছে — ভিডিও চললেও শব্দ আসছে না। নিচের "🔊 অডিও ঠিক করো — ফোনেই" বোতামে একবার চেষ্টা করো।');
+    }
     if(msgs.length) showAlert($('audInfo'), msgs.join('<br><br>'), true); else hideAlert($('audInfo'));
+    // খারাপ অডিও থাকলে (বা শব্দ না-বাজার সন্দেহ থাকলে) ফোনে ঠিক করার কার্ডটা দেখাও, নইলে লুকাও।
+    showFixCardIfNeeded();
   }
   audSel.addEventListener('change', () => {
     const at = movie.audioTracks; if(!at) return;
@@ -907,12 +1043,269 @@ function startHost(){
     const wasPlaying = !movie.paused;
     for(let i = 0; i < at.length; i++) at[i].enabled = (i === idx);
     if(wasPlaying) movie.play().catch(()=>{});
+    // অডিও ট্র্যাক বদলালে আগের ঠিক করা অডিও আর এই ট্র্যাকের নয় — বন্ধ করে নতুন ট্র্যাকের জন্য আবার দেখো।
+    deactivateFixedAudio();
+    showFixCardIfNeeded();
     scheduleTrackRefresh();
   });
   if(movie.audioTracks){
     movie.audioTracks.addEventListener('addtrack', refreshAudio);
     movie.audioTracks.addEventListener('removetrack', refreshAudio);
   }
+
+  /* ======================================================================
+     ফোনেই অডিও ঠিক করা (ffmpeg.wasm) — ল্যাপটপ লাগবে না
+     ----------------------------------------------------------------------
+     কী করে: খারাপ অডিও (DTS / AC-3 / E-AC-3 / TrueHD / MLP) ধরা পড়লে শুধু
+     অডিও ট্র্যাকটা AAC-তে বদলায়। ভিডিও একদম আবার বানানো হয় না।
+     ভেতরে চলা ffmpeg কমান্ড:
+       ffmpeg -i <ইনপুট> -map 0:a:<বাছাই করা অডিওর নম্বর> -vn -c:a aac -b:a 192k out.m4a
+     বড় ফাইল (২–৫ GB): পুরো ফাইল একবারে মেমোরিতে ঢোকানো হয় না।
+     WORKERFS মাউন্ট থাকলে ffmpeg ফাইলটা ডিস্ক থেকে টুকরো টুকরো পড়ে।
+     WORKERFS না পাওয়া গেলে ৫০০ MB-র নিচের ফাইলেই শুধু পুরো ফাইল
+     মেমোরিতে লেখার পথ (writeFile) ব্যবহার হয়; বড় ফাইলে পরিষ্কার ভুল
+     দেখানো হয়, চুপচাপ ব্যর্থ হয় না।
+     ====================================================================== */
+  const FFMPEG_CORE_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js';
+  const FFMPEG_WASM_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm';
+  let fixedAudioActive = false, fixedAudioUrl = null, fixedAudioStream = null;
+  let fixWorker = null, fixRunning = false, fixSyncTimer = null, fixSyncBound = false, fixCacheKey = null;
+  const fixedAudio = $('fixedAudio');
+
+  function selectedAudioIndex(){
+    if(!$('audBox').classList.contains('hidden') && $('audSel').value !== '') return +$('audSel').value;
+    const mk = mkvInfo ? mkvInfo.tracks.filter(t => t.type === 2) : [];
+    const badIdx = mk.findIndex(t => /^A_(AC3|EAC3|E-AC-3|DTS|TRUEHD|MLP)/i.test(t.codec));
+    return badIdx >= 0 ? badIdx : 0;
+  }
+  function fixCacheKeyFor(f, idx){
+    const safe = String(f.name).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-60) || 'movie';
+    return 'mt-fixed-' + safe + '-' + f.size + '-a' + idx + '.m4a';
+  }
+  async function opfsRoot(){
+    if(!navigator.storage || !navigator.storage.getDirectory) return null;
+    try { return await navigator.storage.getDirectory(); } catch(e){ return null; }
+  }
+  async function findCachedAudio(key){
+    const root = await opfsRoot(); if(!root) return null;
+    try {
+      const h = await root.getFileHandle(key);
+      const f = await h.getFile();
+      return f.size > 1000 ? f : null;
+    } catch(e){ return null; }
+  }
+  async function saveBufferToOpfs(key, buf){
+    const root = await opfsRoot(); if(!root) return false;
+    const h = await root.getFileHandle(key, { create: true });
+    const w = await h.createWritable();
+    await w.write(buf);
+    await w.close();
+    return true;
+  }
+  function setFixStatus(html){ $('fixAudioStatus').innerHTML = html || ''; }
+  function setFixProgress(pct, label){
+    const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+    $('fixAudioBarWrap').classList.remove('hidden');
+    $('fixAudioBar').style.width = p + '%';
+    if(label) setFixStatus(label + ' — ' + bnDigits(p) + '%');
+  }
+  // খারাপ অডিও থাকলে (বা শব্দ না-বাজার সন্দেহ থাকলে) কার্ডটা দেখাও; ভালো অডিওতে (AAC/Opus/Vorbis/MP3/FLAC) লুকাও।
+  async function showFixCardIfNeeded(){
+    const f = fileInput.files && fileInput.files[0];
+    if(!f){ $('fixAudioCard').classList.add('hidden'); return; }
+    const mk = mkvInfo ? mkvInfo.tracks.filter(t => t.type === 2) : [];
+    const bad = mk.filter(t => /^A_(AC3|EAC3|E-AC-3|DTS|TRUEHD|MLP)/i.test(t.codec));
+    const at = movie.audioTracks;
+    const suspect = !mkvInfo && at && at.length === 0 && movie.duration > 0 && movie.videoWidth > 0;
+    // ঠিক করা অডিও চালু থাকলে কার্ডটা দেখাতেই হবে — নইলে "বন্ধ করো" বোতামে আর পৌঁছানো যাবে না।
+    if(fixedAudioActive){
+      $('fixAudioCard').classList.remove('hidden');
+      $('fixAudioUse').classList.add('hidden');
+      $('fixAudioOff').classList.remove('hidden');
+      if(!fixRunning) setFixStatus('✅ ঠিক করা অডিও চালু আছে — শব্দ এই অডিও থেকে আসছে।');
+      return;
+    }
+    if(!(bad.length > 0 || suspect)){
+      $('fixAudioCard').classList.add('hidden');
+      return;
+    }
+    $('fixAudioCard').classList.remove('hidden');
+    $('fixAudioUse').classList.add('hidden');
+    $('fixAudioOff').classList.add('hidden');
+    if(!fixRunning) setFixStatus('');
+    fixCacheKey = fixCacheKeyFor(f, selectedAudioIndex());
+    const cached = await findCachedAudio(fixCacheKey);
+    // ফাইল বদলে গেলে বা ঠিক করা অডিও চালু হয়ে গেলে এই চেকটা বাসি হতে পারে — তাই আবার যাচাই করো।
+    if(!fileInput.files || !fileInput.files[0] || fileInput.files[0] !== f) return;
+    if(fixedAudioActive) return;
+    if(cached){
+      setFixStatus('✅ এই মুভির অডিও আগেই ঠিক করা আছে — আবার বানাতে হবে না।');
+      $('fixAudioUse').classList.remove('hidden');
+      $('fixAudioBtn').textContent = '🔁 আবার নতুন করে বানাও';
+    } else {
+      $('fixAudioBtn').textContent = '🔊 অডিও ঠিক করো — ফোনেই';
+    }
+  }
+  function startFixAudio(){
+    const f = fileInput.files && fileInput.files[0];
+    if(!f || fixRunning) return;
+    const idx = selectedAudioIndex();
+    const key = fixCacheKeyFor(f, idx);
+    fixCacheKey = key;
+    fixRunning = true;
+    $('fixAudioBtn').disabled = true;
+    $('fixAudioUse').classList.add('hidden');
+    $('fixAudioCancel').classList.remove('hidden');
+    $('fixAudioBarWrap').classList.remove('hidden');
+    $('fixAudioBar').style.width = '0%';
+    setFixStatus('⏳ দেখছি এই মুভির অডিও আগেই ঠিক করা আছে কি না…');
+    findCachedAudio(key).then(async cached => {
+      if(!fixRunning) return;
+      if(cached){ finishFixAudio(cached, key); return; }
+      setFixStatus('⏳ ইঞ্জিন নামছে… (প্রথমবার ~৩২ MB, একবারই লাগবে)');
+      let worker;
+      try {
+        // ffmpeg শুধু এখানেই, চাপলেই নামে — পেজ লোডের সময় একদম নামে না।
+        worker = new Worker(URL.createObjectURL(new Blob(['(' + ffmpegFixWorker.toString() + ')();'], { type: 'text/javascript' })));
+      } catch(e){
+        fixRunning = false;
+        $('fixAudioBtn').disabled = false;
+        $('fixAudioCancel').classList.add('hidden');
+        setFixStatus('❌ এই ফোনে ব্যাকগ্রাউন্ডে কাজ চালানো যাচ্ছে না (Worker বন্ধ)। Chrome আপডেট করে আবার চেষ্টা করো।');
+        return;
+      }
+      fixWorker = worker;
+      worker.onmessage = ev => {
+        const d = ev.data || {};
+        if(d.type === 'progress'){ setFixProgress(d.pct, d.label || 'অডিও বদলাচ্ছে…'); }
+        else if(d.type === 'stage'){ setFixStatus(d.label || ''); }
+        else if(d.type === 'done'){ finishFixAudioFromWorker(d, key); }
+        else if(d.type === 'error'){ fixFail(d.message || 'অডিও বদলানো যায়নি।'); }
+      };
+      worker.onerror = () => fixFail('ইঞ্জিন চালু করা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।');
+      worker.postMessage({ file: f, fileName: f.name, trackIndex: idx, outName: 'out.m4a', cacheKey: key, duration: movie.duration || 0, coreURL: FFMPEG_CORE_URL, wasmURL: FFMPEG_WASM_URL });
+    }).catch(() => fixFail('ঠিক করা অডিও খুঁজতে গিয়ে সমস্যা হয়েছে।'));
+  }
+  async function finishFixAudioFromWorker(d, key){
+    try {
+      if(d.via === 'transfer' && d.data){
+        const ok = await saveBufferToOpfs(key, new Uint8Array(d.data));
+        if(!ok) throw new Error('ঠিক করা অডিও সংরক্ষণ করা যায়নি (OPFS পাওয়া যায়নি)।');
+      }
+      const cached = await findCachedAudio(key);
+      if(!cached) throw new Error('ঠিক করা অডিওটা সংরক্ষণ করা যায়নি।');
+      finishFixAudio(cached, key);
+    } catch(e){ fixFail(e.message || 'ঠিক করা অডিওটা পাওয়া যায়নি।'); }
+  }
+  function finishFixAudio(cachedFile, key){
+    fixRunning = false;
+    if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    $('fixAudioBtn').disabled = false;
+    $('fixAudioCancel').classList.add('hidden');
+    setFixProgress(100, '✅ অডিও ঠিক হয়ে গেছে');
+    if(fixedAudioUrl) URL.revokeObjectURL(fixedAudioUrl);
+    fixedAudioUrl = URL.createObjectURL(cachedFile);
+    fixedAudio.src = fixedAudioUrl;
+    fixedAudio.load();
+    activateFixedAudio();
+    setFixStatus('✅ অডিও ঠিক হয়ে গেছে — এখন মুভির শব্দ এই ঠিক করা অডিও থেকে আসবে, তোমার কাছেও আর ওর কাছেও।');
+  }
+  function fixFail(msg){
+    fixRunning = false;
+    if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    $('fixAudioBtn').disabled = false;
+    $('fixAudioCancel').classList.add('hidden');
+    const m = String(msg || '');
+    const oom = /memory|out of memory|allocation|heap/i.test(m);
+    setFixStatus('❌ ' + m + (oom ? '<br>ফোনের মেমোরি শেষ হয়ে গেছে বলে মনে হচ্ছে। ছোট ফাইল দিয়ে চেষ্টা করো, বা AAC অডিও আছে এমন ফাইল ব্যবহার করো।' : ''));
+    console.warn('fix audio', m);
+  }
+  function activateFixedAudio(){
+    if(!fixedAudio.src) return;
+    fixedAudioActive = true;
+    // movie.muted = true একা যথেষ্ট নয় — captureStream-এর শব্দও বন্ধ হয়ে
+    // যায়, তাই volume = 0 দিয়ে স্থানীয় শব্দ বন্ধ করা হয়। দর্শকের জন্য
+    // শব্দ যাবে fixedAudio-র আলাদা ট্র্যাক থেকে (latestTracks দেখো)।
+    movie.volume = 0;
+    movie.muted = true;
+    try {
+      fixedAudioStream = fixedAudio.captureStream ? fixedAudio.captureStream() : null;
+      if(fixedAudioStream) fixedAudioStream.getAudioTracks().forEach(t => { try { t.contentHint = 'music'; } catch(e){} });
+    } catch(e){ fixedAudioStream = null; }
+    if(!fixedAudioStream){
+      setFixStatus('⚠️ ঠিক করা অডিও তোমার ফোনে বাজবে, কিন্তু দর্শকের কাছে শব্দ নাও যেতে পারে (এই ফোনে অডিও ট্র্যাক নেওয়া যায়নি)।');
+    }
+    fixedAudio.currentTime = movie.currentTime || 0;
+    if(!movie.paused) fixedAudio.play().catch(() => {});
+    if(!fixSyncBound){
+      fixSyncBound = true;
+      movie.addEventListener('play', syncFixedAudio);
+      movie.addEventListener('pause', syncFixedAudio);
+      movie.addEventListener('seeked', syncFixedAudio);
+    }
+    if(fixSyncTimer) clearInterval(fixSyncTimer);
+    fixSyncTimer = setInterval(syncFixedAudio, 500);
+    $('fixAudioUse').classList.add('hidden');
+    $('fixAudioOff').classList.remove('hidden');
+    scheduleTrackRefresh();
+  }
+  function syncFixedAudio(){
+    if(!fixedAudioActive || !fixedAudio.src) return;
+    const drift = Math.abs((fixedAudio.currentTime || 0) - (movie.currentTime || 0));
+    if(drift > 0.3) fixedAudio.currentTime = movie.currentTime || 0;
+    if(movie.paused || movie.ended){ if(!fixedAudio.paused) fixedAudio.pause(); }
+    else if(fixedAudio.paused){ fixedAudio.play().catch(() => {}); }
+  }
+  function deactivateFixedAudio(){
+    if(!fixedAudioActive && !fixSyncTimer) return;
+    fixedAudioActive = false;
+    if(fixSyncTimer){ clearInterval(fixSyncTimer); fixSyncTimer = null; }
+    try { fixedAudio.pause(); } catch(e){}
+    fixedAudioStream = null;
+    movie.volume = 1;
+    movie.muted = false;
+    $('fixAudioOff').classList.add('hidden');
+    if(fixCacheKey && !$('fixAudioCard').classList.contains('hidden')) $('fixAudioUse').classList.remove('hidden');
+    scheduleTrackRefresh();
+  }
+  function resetFixedAudio(){
+    deactivateFixedAudio();
+    fixRunning = false;
+    if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    if(fixedAudioUrl){ URL.revokeObjectURL(fixedAudioUrl); fixedAudioUrl = null; }
+    try { fixedAudio.removeAttribute('src'); fixedAudio.load(); } catch(e){}
+    fixCacheKey = null;
+    $('fixAudioCard').classList.add('hidden');
+    $('fixAudioUse').classList.add('hidden');
+    $('fixAudioOff').classList.add('hidden');
+    $('fixAudioCancel').classList.add('hidden');
+    $('fixAudioBarWrap').classList.add('hidden');
+    setFixStatus('');
+  }
+  $('fixAudioBtn').addEventListener('click', startFixAudio);
+  $('fixAudioCancel').addEventListener('click', () => {
+    if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    fixRunning = false;
+    $('fixAudioBtn').disabled = false;
+    $('fixAudioCancel').classList.add('hidden');
+    setFixStatus('বাতিল হয়েছে। আগের অডিওই চলবে — চাইলে আবার চেষ্টা করো।');
+  });
+  $('fixAudioUse').addEventListener('click', async () => {
+    const f = fileInput.files && fileInput.files[0]; if(!f) return;
+    const key = fixCacheKey || fixCacheKeyFor(f, selectedAudioIndex());
+    const cached = await findCachedAudio(key);
+    if(!cached){ setFixStatus('ঠিক করা অডিওটা আর পাওয়া যাচ্ছে না — আবার বানাতে হবে।'); $('fixAudioUse').classList.add('hidden'); return; }
+    if(fixedAudioUrl) URL.revokeObjectURL(fixedAudioUrl);
+    fixedAudioUrl = URL.createObjectURL(cached);
+    fixedAudio.src = fixedAudioUrl;
+    fixedAudio.load();
+    activateFixedAudio();
+    setFixStatus('✅ ঠিক করা অডিও চালু হয়েছে।');
+  });
+  $('fixAudioOff').addEventListener('click', () => {
+    deactivateFixedAudio();
+    setFixStatus('ঠিক করা অডিও বন্ধ হয়েছে — মুভির নিজের অডিও আবার চলবে।');
+  });
 
   /* --- ভিডিও থেকে লাইভ স্ট্রিম --- */
   function ensureCapture(){
@@ -933,7 +1326,14 @@ function startHost(){
   function latestTracks(){
     if(!capStream) return [];
     const live = arr => arr.filter(t => t.readyState === 'live');
-    const v = live(capStream.getVideoTracks()), a = live(capStream.getAudioTracks());
+    const v = live(capStream.getVideoTracks());
+    // ঠিক করা অডিও চালু থাকলে: ছবি আসবে মুভি থেকে, শব্দ আসবে ঠিক করা অডিও থেকে।
+    // (মুভির নিজের শব্দ তখন বন্ধ থাকে, তাই ওর অডিও ট্র্যাক ব্যবহার করা যাবে না।)
+    if(fixedAudioActive && fixedAudioStream){
+      const fa = live(fixedAudioStream.getAudioTracks());
+      if(fa.length) return [v[v.length - 1], fa[fa.length - 1]].filter(Boolean);
+    }
+    const a = live(capStream.getAudioTracks());
     return [v[v.length - 1], a[a.length - 1]].filter(Boolean);
   }
   function tuneTracks(){
