@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14121f">
+<title>একসাথে মুভি 🎬</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍿</text></svg>">
+<style>
+  :root{
+    --bg:#14121f; --card:#1f1c2e; --card2:#29253c; --text:#f2f0fa; --muted:#a8a3c0;
+    --accent:#ff5c8a; --accent2:#7c6cff; --ok:#3ddc97; --warn:#ffc04d; --bad:#ff5c5c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; background:var(--bg); color:var(--text);
+    font-family:"Noto Sans Bengali","Hind Siliguri",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:16px; line-height:1.5}
+  .wrap{max-width:560px; margin:0 auto; padding:16px 14px calc(28px + env(safe-area-inset-bottom))}
+  h1{font-size:1.45rem; margin:6px 0 2px}
+  .sub{color:var(--muted); margin:0 0 14px; font-size:.95rem}
+  .card{background:var(--card); border-radius:16px; padding:14px; margin:12px 0}
+  .card h2{font-size:1.05rem; margin:0 0 10px}
+  .hidden{display:none !important}
+  button,.btn{appearance:none; border:0; border-radius:12px; padding:13px 16px; font:inherit; font-weight:600;
+    color:#fff; background:var(--card2); cursor:pointer; text-decoration:none; display:inline-flex;
+    align-items:center; justify-content:center; gap:6px; min-height:48px}
+  button:active,.btn:active{transform:scale(.97)}
+  button:disabled{opacity:.45}
+  .primary{background:linear-gradient(135deg,var(--accent),var(--accent2)); font-size:1.1rem; width:100%}
+  .wa{background:#1fa855}
+  .row{display:flex; gap:8px; flex-wrap:wrap}
+  .row > *{flex:1 1 0}
+  .pick{display:block; border:2px dashed #4a4466; border-radius:14px; padding:18px; text-align:center; cursor:pointer; color:var(--muted)}
+  .pick strong{color:var(--text); display:block; font-size:1.05rem}
+  .pick input{display:none}
+  video{width:100%; background:#000; border-radius:12px; display:block; max-height:60vh}
+  .linkbox{background:#0f0d18; border-radius:10px; padding:10px; word-break:break-all; font-size:.85rem; color:#cfc9ff; margin:8px 0}
+  .status{display:grid; gap:6px}
+  .st{display:flex; justify-content:space-between; gap:10px; background:var(--card2); padding:8px 12px; border-radius:10px; font-size:.92rem}
+  .st > span:first-child{color:var(--muted)}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .note{font-size:.88rem; color:var(--muted); margin:8px 0 0}
+  .alert{background:#3a2330; border:1px solid #6b3346; border-radius:12px; padding:10px 12px; font-size:.92rem; margin:10px 0}
+  .alert.info{background:#232a3f; border-color:#3b4a77}
+  .ctrl{display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:8px; margin-top:10px}
+  .ctrl button{font-size:1.05rem}
+  input[type=range]{width:100%; accent-color:var(--accent); height:28px}
+  .time{display:flex; justify-content:space-between; color:var(--muted); font-size:.85rem}
+  select,input[type=text],input[type=password],textarea{width:100%; background:#0f0d18; color:var(--text); border:1px solid #3a3552;
+    border-radius:10px; padding:10px; font:inherit; font-size:.92rem}
+  textarea{min-height:92px; font-family:ui-monospace,monospace; font-size:.8rem}
+  label.f{display:block; margin:8px 0 4px; font-size:.9rem; color:var(--muted)}
+  details summary{cursor:pointer; font-weight:600; padding:4px 0}
+  .mic.off{background:#5a2a2a}
+  /* viewer */
+  #stage{position:relative; background:#000; border-radius:12px; overflow:hidden}
+  #stage video{border-radius:0; max-height:none; aspect-ratio:16/9; object-fit:contain}
+  #stage:fullscreen{border-radius:0; display:flex; align-items:center; justify-content:center}
+  #stage:fullscreen video{width:100vw; height:100vh; aspect-ratio:auto}
+  .overlay{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column;
+    background:rgba(0,0,0,.55); font-size:1.15rem; text-align:center; padding:16px; pointer-events:none}
+  .overlay.click{pointer-events:auto; cursor:pointer}
+  .fsbtn{position:absolute; right:10px; bottom:10px; min-height:40px; padding:8px 12px; background:rgba(0,0,0,.55); font-size:.9rem}
+  .bigjoin{font-size:1.3rem; padding:20px}
+  .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ HOST (যে মুভি চালাবে) ============ -->
+  <div id="hostUI" class="hidden">
+    <h1>🍿 একসাথে মুভি</h1>
+    <p class="sub">মুভি তোমার ফোনেই থাকবে, ও শুধু লাইভ দেখবে।</p>
+
+    <div class="card">
+      <h2>১. মুভি ফাইল বাছাই করো</h2>
+      <label class="pick" id="pickLabel">
+        <input type="file" id="fileInput" accept="video/*,.mkv,.mp4,.webm,.mov">
+        <strong>📂 এখানে চাপো</strong>
+        <span id="fileName">ফোন থেকে একটা ভিডিও ফাইল বাছাই করো</span>
+      </label>
+      <div id="previewBox" class="hidden" style="margin-top:12px">
+        <video id="movie" playsinline controls preload="auto"></video>
+        <div class="ctrl">
+          <button id="back10">⏪ ১০ সে.</button>
+          <button id="playBtn">▶ চালাও</button>
+          <button id="fwd10">১০ সে. ⏩</button>
+        </div>
+        <input type="range" id="seek" min="0" max="0" step="0.1" value="0">
+        <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+      </div>
+      <div id="formatWarn" class="alert hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2>২. রুম তৈরি করো</h2>
+      <label class="f" for="quality">ভিডিও কোয়ালিটি (নেট ধীর হলে কমিয়ে দাও)</label>
+      <select id="quality">
+        <option value="low">কম — ৪৮০p (দুর্বল নেট)</option>
+        <option value="mid" selected>মাঝারি — ৭২০p (সাধারণ)</option>
+        <option value="high">ভালো — ১০৮০p (ভালো Wi-Fi)</option>
+      </select>
+      <div style="height:10px"></div>
+      <button class="primary" id="startBtn">🎬 মুভি চালাও</button>
+      <div id="roomBox" class="hidden">
+        <p class="note">এই লিংকটা ওকে পাঠাও:</p>
+        <div class="linkbox" id="roomLink"></div>
+        <div class="row">
+          <a class="btn wa" id="waBtn" target="_blank" rel="noopener">WhatsApp-এ পাঠাও</a>
+          <button id="copyBtn">📋 কপি</button>
+        </div>
+        <p class="note">⚠️ এই পেজ বন্ধ বা রিলোড করলে লিংক বদলে যাবে। দেখার সময় Chrome থেকে অন্য অ্যাপে যেও না।</p>
+      </div>
+    </div>
+
+    <div class="card" id="hostLive">
+      <h2>কানেকশন</h2>
+      <div class="status">
+        <div class="st"><span>সার্ভার</span><span id="hSig">—</span></div>
+        <div class="st"><span>ও (দর্শক)</span><span id="hPeer">—</span></div>
+        <div class="st"><span>ভিডিও লাইন</span><span id="hLine">—</span></div>
+        <div class="st"><span>স্ক্রিন জেগে থাকবে</span><span id="hWake">—</span></div>
+      </div>
+      <div id="hAlert" class="alert hidden"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="hMic" class="mic">🎙️ মাইক চালু</button>
+      </div>
+      <p class="note">🎧 টিপ: তুমি ইয়ারফোন ব্যবহার করো, নাহলে মুভির শব্দ তোমার মাইক দিয়ে আবার ওর কাছে যাবে (প্রতিধ্বনি)।</p>
+    </div>
+
+    <div class="card">
+      <details id="turnDetails">
+        <summary>⚙️ ফ্রি রিলে (TURN) সেটিংস</summary>
+        <p class="note">সাধারণত দরকার নেই। মোবাইল ডেটায় ভিডিও না এলে এটা সেট করো। Metered.ca-র ফ্রি "Open Relay" অ্যাকাউন্ট থেকে Username আর Credential এনে বসাও। সেভ করার পর নতুন করে "মুভি চালাও" চাপো — নতুন লিংক ওকে পাঠাও।</p>
+        <label class="f" for="turnUrls">TURN ঠিকানা (প্রতি লাইনে একটা)</label>
+        <textarea id="turnUrls" spellcheck="false"></textarea>
+        <label class="f" for="turnUser">Username</label>
+        <input type="text" id="turnUser" autocomplete="off" spellcheck="false">
+        <label class="f" for="turnPass">Credential (পাসওয়ার্ড)</label>
+        <input type="password" id="turnPass" autocomplete="off">
+        <div class="row" style="margin-top:10px">
+          <button id="turnSave">💾 সেভ</button>
+          <button id="turnClear">🗑️ মুছে ফেলো</button>
+        </div>
+        <p class="note" id="turnState"></p>
+      </details>
+    </div>
+  </div>
+
+  <!-- ============ VIEWER (যে দেখবে) ============ -->
+  <div id="viewerUI" class="hidden">
+    <h1>🍿 একসাথে মুভি</h1>
+    <p class="sub">তোমার জন্য একটা মুভি চালানো হচ্ছে ❤️</p>
+
+    <div id="joinBox" class="card">
+      <button class="primary bigjoin" id="joinBtn">▶ জয়েন</button>
+      <p class="note">চাপলে মাইকের অনুমতি চাইবে — "Allow" দিও, যাতে কথা বলা যায়।</p>
+    </div>
+
+    <div id="watchBox" class="hidden">
+      <div id="stage">
+        <video id="remote" playsinline autoplay></video>
+        <div class="overlay" id="vOverlay">⏳ সংযোগ হচ্ছে…</div>
+        <button class="fsbtn" id="fsBtn">⛶ ফুলস্ক্রিন</button>
+      </div>
+      <div class="time" style="margin-top:6px"><span id="vTime"></span><span id="vTitle"></span></div>
+
+      <div class="card">
+        <div class="row">
+          <button class="primary" id="fsBtn2" style="font-size:1rem">⛶ ফুলস্ক্রিনে দেখো</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="vMic" class="mic">🎙️ মাইক চালু</button>
+        </div>
+        <div class="status" style="margin-top:10px">
+          <div class="st"><span>সার্ভার</span><span id="vSig">—</span></div>
+          <div class="st"><span>ও (যে চালাচ্ছে)</span><span id="vPeer">—</span></div>
+          <div class="st"><span>ভিডিও লাইন</span><span id="vLine">—</span></div>
+        </div>
+        <div id="vAlert" class="alert hidden"></div>
+        <div class="row" style="margin-top:10px"><button id="rejoinBtn">🔄 আবার যুক্ত হও</button></div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="voice" autoplay playsinline></audio>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ---------- ছোট সহায়ক ---------- */
+const $ = id => document.getElementById(id);
+const PREFIX = 'movietogether-v1-';
+const params = new URLSearchParams(location.search);
+const ROOM = (params.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const bnDigits = s => String(s).replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+function fmt(t){
+  if(!isFinite(t) || t < 0) t = 0;
+  t = Math.floor(t);
+  const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0');
+}
+function setSt(el, text, cls){ el.innerHTML = '<span class="dot"></span>' + text; el.className = cls || ''; }
+function showAlert(el, html, info){ el.innerHTML = html; el.classList.remove('hidden'); el.classList.toggle('info', !!info); }
+function hideAlert(el){ el.classList.add('hidden'); }
+function randId(n){
+  const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = '';
+  const r = crypto.getRandomValues(new Uint32Array(n));
+  for(let i=0;i<n;i++) s += a[r[i] % a.length];
+  return s;
+}
+
+/* ---------- TURN / ICE ---------- */
+const DEFAULT_TURN_URLS = [
+  'turn:standard.relay.metered.ca:80',
+  'turn:standard.relay.metered.ca:80?transport=tcp',
+  'turn:standard.relay.metered.ca:443',
+  'turns:standard.relay.metered.ca:443?transport=tcp'
+].join('\n');
+function loadTurn(){ try { return JSON.parse(localStorage.getItem('mt_turn') || 'null'); } catch(e){ return null; } }
+function b64enc(o){ return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function b64dec(s){ try { s = s.replace(/-/g,'+').replace(/_/g,'/'); return JSON.parse(decodeURIComponent(escape(atob(s)))); } catch(e){ return null; } }
+function buildIce(turn){
+  const list = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+  if(turn && turn.u && turn.p && turn.urls && turn.urls.length){
+    list.push({ urls: turn.urls, username: turn.u, credential: turn.p });
+  }
+  return list;
+}
+
+/* ---------- মাইক ---------- */
+let micStream = null;
+async function getMic(){
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false
+    });
+  } catch(e){
+    console.warn('mic', e);
+    micStream = null;
+  }
+  return micStream;
+}
+function silentStream(){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const dst = ctx.createMediaStreamDestination();
+  const osc = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0;
+  osc.connect(g); g.connect(dst); osc.start();
+  return dst.stream;
+}
+function bindMicBtn(btn){
+  const paint = () => {
+    const tr = micStream && micStream.getAudioTracks()[0];
+    if(!tr){ btn.textContent = '🚫 মাইক পাওয়া যায়নি'; btn.classList.add('off'); return; }
+    btn.textContent = tr.enabled ? '🎙️ মাইক চালু (চাপলে বন্ধ)' : '🔇 মাইক বন্ধ (চাপলে চালু)';
+    btn.classList.toggle('off', !tr.enabled);
+  };
+  btn.onclick = () => { const tr = micStream && micStream.getAudioTracks()[0]; if(tr){ tr.enabled = !tr.enabled; } paint(); };
+  paint();
+  return paint;
+}
+function playVoice(stream){
+  const a = $('voice');
+  if(a.srcObject === stream) return;
+  a.srcObject = stream;
+  a.play().catch(()=>{});
+}
+
+/* ---------- স্ক্রিন জাগিয়ে রাখা (Wake Lock) ---------- */
+let wakeLock = null, wantAwake = false, wakeEl = null;
+async function keepAwake(){
+  wantAwake = true;
+  if(!('wakeLock' in navigator)){ if(wakeEl) setSt(wakeEl, 'এই ব্রাউজারে নেই', 'warn'); return; }
+  try {
+    if(document.visibilityState !== 'visible') return;
+    wakeLock = await navigator.wakeLock.request('screen');
+    if(wakeEl) setSt(wakeEl, 'হ্যাঁ ✅', 'ok');
+    wakeLock.addEventListener('release', () => { if(wakeEl) setSt(wakeEl, 'বন্ধ হয়ে গেছে', 'warn'); });
+  } catch(e){ if(wakeEl) setSt(wakeEl, 'চালু করা যায়নি', 'warn'); }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && wantAwake) keepAwake();
+});
+
+/* ---------- উন্নত সাউন্ড (স্টেরিও, বেশি বিটরেট) ---------- */
+function hiFiAudio(sdp){
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if(!m) return sdp;
+  const pt = m[1];
+  const extra = ['stereo=1','sprop-stereo=1','maxaveragebitrate=192000'];
+  const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+  if(re.test(sdp)){
+    return sdp.replace(re, (line, p) => {
+      const parts = p.split(';').map(x => x.trim()).filter(x => x && !/^(stereo|sprop-stereo|maxaveragebitrate)=/.test(x));
+      return 'a=fmtp:' + pt + ' ' + parts.concat(extra).join(';');
+    });
+  }
+  return sdp.replace('a=rtpmap:' + pt + ' opus/48000/2', 'a=rtpmap:' + pt + ' opus/48000/2\r\na=fmtp:' + pt + ' ' + extra.join(';'));
+}
+
+/* ---------- স্ট্যাটাস পড়া (সরাসরি না রিলে, গতি) ---------- */
+async function readStats(pc, dir){
+  const st = await pc.getStats();
+  const by = {}; st.forEach(r => by[r.id] = r);
+  let pair = null;
+  st.forEach(r => { if(r.type === 'transport' && r.selectedCandidatePairId && by[r.selectedCandidatePairId]) pair = by[r.selectedCandidatePairId]; });
+  if(!pair) st.forEach(r => { if(r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+  let type = null;
+  if(pair){
+    const l = by[pair.localCandidateId], rm = by[pair.remoteCandidateId];
+    type = ((l && l.candidateType === 'relay') || (rm && rm.candidateType === 'relay')) ? 'relay' : 'direct';
+  }
+  let bytes = 0, ts = 0, w = 0, h = 0;
+  st.forEach(r => {
+    if(r.kind === 'video' && r.type === (dir === 'out' ? 'outbound-rtp' : 'inbound-rtp')){
+      bytes += (dir === 'out' ? r.bytesSent : r.bytesReceived) || 0;
+      ts = r.timestamp; w = r.frameWidth || w; h = r.frameHeight || h;
+    }
+  });
+  return { type, bytes, ts, w, h };
+}
+function lineMonitor(getPc, dir, el, alertEl){
+  let prev = null;
+  return setInterval(async () => {
+    const pc = getPc();
+    if(!pc){ prev = null; return; }
+    const ice = pc.iceConnectionState;
+    if(ice === 'failed'){
+      setSt(el, 'ব্যর্থ ❌', 'bad');
+      showAlert(alertEl, 'ভিডিও সংযোগ হয়নি। সম্ভবত মোবাইল নেটওয়ার্ক সরাসরি কানেকশন আটকাচ্ছে। ' +
+        (dir === 'out' ? 'নিচের <b>⚙️ ফ্রি রিলে (TURN) সেটিংস</b> পূরণ করে আবার "মুভি চালাও" চাপো।' : 'যে চালাচ্ছে তাকে বলো ফ্রি রিলে (TURN) সেট করে নতুন লিংক পাঠাতে। অথবা দুজনের কেউ একজন Wi-Fi-তে যাও।'));
+      return;
+    }
+    if(ice === 'disconnected'){ setSt(el, 'নেট দুর্বল, চেষ্টা চলছে…', 'warn'); return; }
+    if(ice !== 'connected' && ice !== 'completed'){ setSt(el, 'সংযোগ হচ্ছে…', 'warn'); return; }
+    hideAlert(alertEl);
+    try {
+      const s = await readStats(pc, dir);
+      let speed = '';
+      if(prev && s.ts > prev.ts){
+        const kbps = (s.bytes - prev.bytes) * 8 / (s.ts - prev.ts);
+        speed = kbps >= 1000 ? (kbps/1000).toFixed(1) + ' Mbps' : Math.round(kbps) + ' kbps';
+      }
+      prev = s;
+      const kind = s.type === 'relay' ? 'রিলে (TURN)' : s.type === 'direct' ? 'সরাসরি' : 'চালু';
+      const res = s.h ? ' · ' + s.h + 'p' : '';
+      setSt(el, kind + (speed ? ' · ' + speed : '') + res, 'ok');
+    } catch(e){}
+  }, 2000);
+}
+
+/* ======================================================================
+   HOST — যে মুভি চালাবে
+   ====================================================================== */
+function startHost(){
+  $('hostUI').classList.remove('hidden');
+  const movie = $('movie'), fileInput = $('fileInput');
+  const hSig = $('hSig'), hPeer = $('hPeer'), hLine = $('hLine'), hAlert = $('hAlert');
+  wakeEl = $('hWake');
+  let peer = null, viewerConn = null, movieCall = null, voiceCall = null;
+  let capStream = null, objUrl = null, restartTimer = null;
+  const paintMic = bindMicBtn($('hMic'));
+
+  if(!('captureStream' in HTMLMediaElement.prototype) && !('mozCaptureStream' in HTMLMediaElement.prototype)){
+    showAlert($('formatWarn'), 'এই ব্রাউজারে ভিডিও পাঠানো যাবে না। Android-এ <b>Google Chrome</b> দিয়ে খোলো।');
+  }
+
+  /* --- ফাইল বাছাই --- */
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if(!f) return;
+    if(objUrl) URL.revokeObjectURL(objUrl);
+    objUrl = URL.createObjectURL(f);
+    $('fileName').textContent = f.name + ' (' + bnDigits((f.size/1048576).toFixed(0)) + ' MB)';
+    hideAlert($('formatWarn'));
+    movie.src = objUrl;
+    $('previewBox').classList.remove('hidden');
+    movie.load();
+  });
+  movie.addEventListener('error', () => {
+    showAlert($('formatWarn'), 'এই ফাইলটা Chrome চালাতে পারছে না। সাধারণত <b>MP4</b> (H.264) ফাইল সবচেয়ে ভালো চলে। কিছু MKV বা পুরোনো AVI ফাইলে সমস্যা হয়।');
+  });
+  movie.addEventListener('loadedmetadata', () => {
+    ensureCapture();
+    $('seek').max = movie.duration || 0;
+    $('tDur').textContent = fmt(movie.duration);
+    if(movie.videoWidth === 0) showAlert($('formatWarn'), 'এই ফাইলে ছবি পাওয়া যাচ্ছে না (শুধু শব্দ?)। অন্য ফাইল চেষ্টা করো।');
+    sendState();
+    maybeStartMovieCall();
+    applyQuality();
+  });
+
+  /* --- ভিডিও থেকে লাইভ স্ট্রিম --- */
+  function ensureCapture(){
+    if(capStream) return capStream;
+    try {
+      capStream = movie.captureStream ? movie.captureStream() : movie.mozCaptureStream();
+    } catch(e){
+      showAlert($('formatWarn'), 'ভিডিও স্ট্রিম তৈরি করা যায়নি: ' + e.message);
+      return null;
+    }
+    const onChange = () => { tuneTracks(); scheduleTrackRefresh(); };
+    capStream.addEventListener('addtrack', onChange);
+    capStream.addEventListener('removetrack', onChange);
+    tuneTracks();
+    return capStream;
+  }
+  // নতুন ফাইল দিলে পুরোনো ট্র্যাক থেকে যায় — সবসময় সবচেয়ে নতুন ছবি আর শব্দের ট্র্যাক নাও
+  function latestTracks(){
+    if(!capStream) return [];
+    const live = arr => arr.filter(t => t.readyState === 'live');
+    const v = live(capStream.getVideoTracks()), a = live(capStream.getAudioTracks());
+    return [v[v.length - 1], a[a.length - 1]].filter(Boolean);
+  }
+  function tuneTracks(){
+    if(!capStream) return;
+    capStream.getVideoTracks().forEach(t => { try { t.contentHint = 'motion'; } catch(e){} });
+    capStream.getAudioTracks().forEach(t => { try { t.contentHint = 'music'; } catch(e){} });
+  }
+  // নতুন ফাইল দিলে ট্র্যাক বদলায় — চলমান কলে বদলে দাও, না পারলে কল নতুন করে করো
+  function scheduleTrackRefresh(){
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(async () => {
+      if(!movieCall || !movieCall.peerConnection){ maybeStartMovieCall(); return; }
+      const senders = movieCall.peerConnection.getSenders();
+      let needRestart = false;
+      for(const kind of ['video','audio']){
+        const tr = latestTracks().find(t => t.kind === kind);
+        const snd = senders.find(s => s.track ? s.track.kind === kind : false) || null;
+        if(tr && !snd){ needRestart = true; continue; }
+        if(tr && snd && snd.track !== tr){ try { await snd.replaceTrack(tr); } catch(e){ needRestart = true; } }
+      }
+      if(needRestart) startMovieCall();
+      else applyQuality();
+    }, 700);
+  }
+
+  /* --- কোয়ালিটি --- */
+  const QUALITY = {
+    low:  { bps:  900000, h: 480 },
+    mid:  { bps: 1800000, h: 720 },
+    high: { bps: 4000000, h: 1080 }
+  };
+  async function applyQuality(){
+    if(!movieCall || !movieCall.peerConnection) return;
+    const q = QUALITY[$('quality').value] || QUALITY.mid;
+    for(const s of movieCall.peerConnection.getSenders()){
+      if(!s.track) continue;
+      try {
+        const p = s.getParameters();
+        if(!p.encodings || !p.encodings.length) continue;
+        if(s.track.kind === 'video'){
+          const vh = movie.videoHeight || 0;
+          p.encodings[0].maxBitrate = q.bps;
+          p.encodings[0].scaleResolutionDownBy = (vh > q.h) ? vh / q.h : 1;
+        } else {
+          p.encodings[0].maxBitrate = 192000;
+        }
+        await s.setParameters(p);
+      } catch(e){ console.warn('quality', e); }
+    }
+  }
+  $('quality').addEventListener('change', applyQuality);
+
+  /* --- কন্ট্রোল --- */
+  const playBtn = $('playBtn'), seek = $('seek');
+  let dragging = false;
+  playBtn.onclick = () => { if(movie.paused) movie.play().catch(()=>{}); else movie.pause(); };
+  $('back10').onclick = () => { movie.currentTime = Math.max(0, movie.currentTime - 10); };
+  $('fwd10').onclick = () => { movie.currentTime = Math.min(movie.duration || 0, movie.currentTime + 10); };
+  seek.addEventListener('input', () => { dragging = true; $('tCur').textContent = fmt(+seek.value); });
+  seek.addEventListener('change', () => { movie.currentTime = +seek.value; dragging = false; });
+  movie.addEventListener('timeupdate', () => {
+    if(!dragging){ seek.value = movie.currentTime; $('tCur').textContent = fmt(movie.currentTime); }
+  });
+  const paintPlay = () => { playBtn.textContent = movie.paused ? '▶ চালাও' : '⏸ থামাও'; sendState(); };
+  ['play','pause','seeked','ended'].forEach(ev => movie.addEventListener(ev, paintPlay));
+  setInterval(sendState, 3000);
+
+  function sendState(){
+    if(!viewerConn || !viewerConn.open) return;
+    try {
+      viewerConn.send({ t: 'state', playing: !movie.paused && !movie.ended, cur: movie.currentTime || 0,
+        dur: movie.duration || 0, title: (fileInput.files && fileInput.files[0] ? fileInput.files[0].name : '') });
+    } catch(e){}
+  }
+
+  /* --- রুম তৈরি --- */
+  $('startBtn').onclick = async () => {
+    if(!movie.src){ showAlert($('formatWarn'), 'আগে উপরে "📂 এখানে চাপো" দিয়ে একটা মুভি ফাইল বাছাই করো।'); return; }
+    if(typeof Peer === 'undefined'){ showAlert(hAlert, 'PeerJS লোড হয়নি। ইন্টারনেট চেক করে পেজ রিলোড করো।'); return; }
+    $('startBtn').disabled = true;
+    $('startBtn').textContent = '⏳ তৈরি হচ্ছে…';
+    ensureCapture();
+    keepAwake();
+    if(!micStream) await getMic();
+    paintMic();
+    if(!micStream) showAlert(hAlert, 'মাইকের অনুমতি পাওয়া যায়নি — ও তোমার কথা শুনতে পাবে না। Chrome-এর ঠিকানার পাশের 🔒 চিহ্নে চেপে মাইক Allow করে পেজ রিলোড করো।', true);
+    createRoom();
+  };
+
+  function createRoom(){
+    if(peer){ try { peer.destroy(); } catch(e){} }
+    const roomId = randId(6);
+    const turn = loadTurn();
+    peer = new Peer(PREFIX + roomId, { config: { iceServers: buildIce(turn) }, debug: 1 });
+    setSt(hSig, 'যুক্ত হচ্ছে…', 'warn');
+
+    peer.on('open', () => {
+      setSt(hSig, 'যুক্ত ✅', 'ok');
+      let link = location.origin + location.pathname + '?room=' + roomId;
+      if(turn && turn.u) link += '&t=' + b64enc(turn);
+      $('roomLink').textContent = link;
+      $('waBtn').href = 'https://wa.me/?text=' + encodeURIComponent('চলো একসাথে মুভি দেখি 🍿❤️\n' + link);
+      $('copyBtn').onclick = async () => {
+        try { await navigator.clipboard.writeText(link); $('copyBtn').textContent = '✅ কপি হয়েছে'; }
+        catch(e){ prompt('লিংক কপি করো:', link); }
+        setTimeout(() => $('copyBtn').textContent = '📋 কপি', 2000);
+      };
+      $('roomBox').classList.remove('hidden');
+      $('startBtn').disabled = false;
+      $('startBtn').textContent = '🔁 নতুন রুম (নতুন লিংক)';
+      setSt(hPeer, 'অপেক্ষা করছি… লিংক পাঠাও', 'warn');
+    });
+    peer.on('disconnected', () => {
+      setSt(hSig, 'বিচ্ছিন্ন, আবার চেষ্টা…', 'warn');
+      setTimeout(() => { if(peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000);
+    });
+    peer.on('error', err => {
+      console.warn('peer error', err.type, err);
+      if(err.type === 'unavailable-id'){ createRoom(); return; }
+      if(err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error'){
+        setSt(hSig, 'সার্ভারে যাওয়া যাচ্ছে না', 'bad');
+        showAlert(hAlert, 'সিগন্যাল সার্ভারে যুক্ত হতে পারছি না। ইন্টারনেট চেক করো, একটু পর আবার "মুভি চালাও" চাপো।');
+      }
+      $('startBtn').disabled = false;
+      $('startBtn').textContent = '🎬 মুভি চালাও';
+    });
+
+    // ও যুক্ত হলে (ডেটা চ্যানেল)
+    peer.on('connection', conn => {
+      conn.on('open', () => {
+        if(viewerConn && viewerConn !== conn){ try { viewerConn.close(); } catch(e){} }
+        viewerConn = conn;
+        setSt(hPeer, 'যুক্ত হয়েছে ❤️', 'ok');
+        sendState();
+        startMovieCall();
+      });
+      conn.on('data', d => { if(d && d.t === 'hello') sendState(); });
+      conn.on('close', () => {
+        if(viewerConn === conn){
+          viewerConn = null;
+          setSt(hPeer, 'চলে গেছে / নেট গেছে', 'warn');
+          if(movieCall){ try { movieCall.close(); } catch(e){} movieCall = null; }
+          setSt(hLine, '—', '');
+        }
+      });
+    });
+
+    // ওর কণ্ঠ (ও কল করবে, আমরা মাইক দিয়ে উত্তর দেব)
+    peer.on('call', call => {
+      if(!call.metadata || call.metadata.kind !== 'voice'){ call.close(); return; }
+      if(voiceCall){ try { voiceCall.close(); } catch(e){} }
+      voiceCall = call;
+      call.answer(micStream || silentStream());
+      call.on('stream', s => playVoice(s));
+    });
+  }
+
+  function maybeStartMovieCall(){
+    if(viewerConn && viewerConn.open && !movieCall) startMovieCall();
+  }
+  function startMovieCall(){
+    if(!peer || !viewerConn || !viewerConn.open) return;
+    const cs = ensureCapture();
+    const tracks = latestTracks();
+    if(!cs || !tracks.length){
+      setSt(hLine, 'মুভি লোড হচ্ছে…', 'warn');
+      return; // ট্র্যাক এলে scheduleTrackRefresh আবার ডাকবে
+    }
+    if(movieCall){ try { movieCall.close(); } catch(e){} }
+    const call = peer.call(viewerConn.peer, new MediaStream(tracks), { metadata: { kind: 'movie' }, sdpTransform: hiFiAudio });
+    movieCall = call;
+    if(!call){ return; }
+    setSt(hLine, 'সংযোগ হচ্ছে…', 'warn');
+    const pc = call.peerConnection;
+    if(pc){
+      pc.addEventListener('iceconnectionstatechange', () => {
+        if(pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') applyQuality();
+      });
+    }
+    call.on('close', () => { if(movieCall === call) movieCall = null; });
+    call.on('error', e => console.warn('movie call', e));
+  }
+
+  lineMonitor(() => movieCall && movieCall.peerConnection, 'out', hLine, hAlert);
+
+  /* --- TURN সেটিংস --- */
+  const t = loadTurn();
+  $('turnUrls').value = (t && t.urls) ? t.urls.join('\n') : DEFAULT_TURN_URLS;
+  $('turnUser').value = (t && t.u) || '';
+  $('turnPass').value = (t && t.p) || '';
+  const paintTurn = () => { const x = loadTurn(); $('turnState').innerHTML = x && x.u ? '✅ রিলে সেট করা আছে' : 'রিলে সেট করা নেই (শুধু সরাসরি কানেকশন)'; };
+  paintTurn();
+  $('turnSave').onclick = () => {
+    const urls = $('turnUrls').value.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+    const u = $('turnUser').value.trim(), p = $('turnPass').value.trim();
+    if(!urls.length || !u || !p){ alert('ঠিকানা, Username আর Credential — তিনটাই লাগবে।'); return; }
+    localStorage.setItem('mt_turn', JSON.stringify({ urls, u, p }));
+    paintTurn();
+    alert('সেভ হয়েছে। এখন "মুভি চালাও / নতুন রুম" চাপো আর নতুন লিংকটা ওকে পাঠাও।');
+  };
+  $('turnClear').onclick = () => { localStorage.removeItem('mt_turn'); $('turnUser').value = ''; $('turnPass').value = ''; $('turnUrls').value = DEFAULT_TURN_URLS; paintTurn(); };
+}
+
+/* ======================================================================
+   VIEWER — যে দেখবে
+   ====================================================================== */
+function startViewer(){
+  $('viewerUI').classList.remove('hidden');
+  const remote = $('remote'), overlay = $('vOverlay');
+  const vSig = $('vSig'), vPeer = $('vPeer'), vLine = $('vLine'), vAlert = $('vAlert');
+  const turnFromLink = params.get('t') ? b64dec(params.get('t')) : null;
+  const turn = turnFromLink || loadTurn();
+  let peer = null, conn = null, movieCall = null, voiceCall = null, hasMovie = false, lastState = null;
+  const HOST = PREFIX + ROOM;
+  let paintMic = () => {};
+
+  function setOverlay(html, clickable){
+    if(!html){ overlay.classList.add('hidden'); return; }
+    overlay.innerHTML = html; overlay.classList.remove('hidden'); overlay.classList.toggle('click', !!clickable);
+  }
+
+  $('joinBtn').onclick = async () => {
+    if(typeof Peer === 'undefined'){ alert('পেজ ঠিকমতো লোড হয়নি। ইন্টারনেট চেক করে রিলোড করো।'); return; }
+    $('joinBtn').disabled = true; $('joinBtn').textContent = '⏳ যুক্ত হচ্ছে…';
+    await getMic();
+    paintMic = bindMicBtn($('vMic'));
+    if(!micStream) showAlert(vAlert, 'মাইকের অনুমতি পাওয়া যায়নি — ও তোমার কথা শুনবে না, কিন্তু তুমি মুভি দেখতে পারবে।', true);
+    keepAwake();
+    $('joinBox').classList.add('hidden');
+    $('watchBox').classList.remove('hidden');
+    connect();
+  };
+  $('rejoinBtn').onclick = () => { connect(); };
+
+  function connect(){
+    if(peer){ try { peer.destroy(); } catch(e){} }
+    hasMovie = false; movieCall = null;
+    setOverlay('⏳ সংযোগ হচ্ছে…');
+    setSt(vSig, 'যুক্ত হচ্ছে…', 'warn'); setSt(vPeer, '—', ''); setSt(vLine, '—', '');
+    hideAlert(vAlert);
+    peer = new Peer({ config: { iceServers: buildIce(turn) }, debug: 1 });
+
+    peer.on('open', () => {
+      setSt(vSig, 'যুক্ত ✅', 'ok');
+      conn = peer.connect(HOST, { reliable: true });
+      conn.on('open', () => {
+        setSt(vPeer, 'যুক্ত হয়েছে ❤️', 'ok');
+        try { conn.send({ t: 'hello' }); } catch(e){}
+        if(!hasMovie) setOverlay('⏳ মুভি আসছে…<br><small>ও ফাইল চালালেই দেখতে পাবে</small>');
+        // আমার কণ্ঠ পাঠাই
+        voiceCall = peer.call(HOST, micStream || silentStream(), { metadata: { kind: 'voice' } });
+        if(voiceCall) voiceCall.on('stream', s => playVoice(s));
+      });
+      conn.on('data', d => { if(d && d.t === 'state') onState(d); });
+      conn.on('close', () => {
+        setSt(vPeer, 'সংযোগ বিচ্ছিন্ন', 'bad');
+        setOverlay('😕 সংযোগ কেটে গেছে।<br><small>নিচে "🔄 আবার যুক্ত হও" চাপো</small>');
+      });
+    });
+
+    peer.on('call', call => {
+      if(!call.metadata || call.metadata.kind !== 'movie'){ call.close(); return; }
+      if(movieCall){ try { movieCall.close(); } catch(e){} }
+      movieCall = call;
+      call.answer(undefined, { sdpTransform: hiFiAudio });
+      call.on('stream', s => {
+        hasMovie = true;
+        if(remote.srcObject === s) return; // একই স্ট্রিম দুইবার আসে (ছবি + শব্দ)
+        remote.srcObject = s;
+        setOverlay(lastState && !lastState.playing ? pausedHtml() : '');
+        const p = remote.play();
+        if(p && p.catch) p.catch(e => {
+          if(e && e.name === 'NotAllowedError') setOverlay('▶ শব্দসহ চালাতে এখানে ট্যাপ করো', true);
+        });
+      });
+      call.on('close', () => { if(movieCall === call) movieCall = null; });
+    });
+
+    peer.on('disconnected', () => {
+      setSt(vSig, 'বিচ্ছিন্ন, আবার চেষ্টা…', 'warn');
+      setTimeout(() => { if(peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000);
+    });
+    peer.on('error', err => {
+      console.warn('peer error', err.type, err);
+      if(err.type === 'peer-unavailable'){
+        setSt(vPeer, 'পাওয়া যায়নি', 'bad');
+        setOverlay('😕 রুমটা খোলা নেই।<br><small>যে চালাচ্ছে তার পেজ খোলা আছে কি না দেখো, বা নতুন লিংক চাও।</small>');
+      } else if(err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error'){
+        setSt(vSig, 'সার্ভারে যাওয়া যাচ্ছে না', 'bad');
+        setOverlay('😕 ইন্টারনেট সমস্যা।<br><small>নেট চেক করে "🔄 আবার যুক্ত হও" চাপো</small>');
+      }
+    });
+  }
+
+  overlay.addEventListener('click', () => {
+    if(!overlay.classList.contains('click')) return;
+    remote.play().then(() => setOverlay(lastState && !lastState.playing ? pausedHtml() : '')).catch(()=>{});
+  });
+
+  function pausedHtml(){ return '⏸ বিরতি<br><small>ও আবার চালালেই শুরু হবে</small>'; }
+  function onState(d){
+    lastState = d;
+    $('vTime').textContent = fmt(d.cur) + ' / ' + fmt(d.dur);
+    $('vTitle').textContent = d.title ? '🎬 ' + d.title.replace(/\.[^.]+$/, '').slice(0, 40) : '';
+    if(!hasMovie) return;
+    if(overlay.classList.contains('click')) return;
+    setOverlay(d.playing ? '' : pausedHtml());
+  }
+
+  /* --- ফুলস্ক্রিন --- */
+  async function goFull(){
+    const st = $('stage');
+    try {
+      if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+      await st.requestFullscreen({ navigationUI: 'hide' });
+      try { await screen.orientation.lock('landscape'); } catch(e){}
+    } catch(e){
+      try { remote.webkitEnterFullscreen && remote.webkitEnterFullscreen(); } catch(_){}
+    }
+  }
+  $('fsBtn').onclick = goFull;
+  $('fsBtn2').onclick = goFull;
+  remote.addEventListener('dblclick', goFull);
+  document.addEventListener('fullscreenchange', () => {
+    $('fsBtn').textContent = document.fullscreenElement ? '✕ ছোট করো' : '⛶ ফুলস্ক্রিন';
+    if(!document.fullscreenElement){ try { screen.orientation.unlock(); } catch(e){} }
+  });
+
+  lineMonitor(() => movieCall && movieCall.peerConnection, 'in', vLine, vAlert);
+}
+
+/* ---------- শুরু ---------- */
+if(ROOM) startViewer(); else startHost();
+})();
+</script>
+</body>
+</html>
