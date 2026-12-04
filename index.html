@@ -78,6 +78,15 @@
   .chk{display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.95rem}
   /* ফোনেই অডিও ঠিক করার কার্ড — সাবটাইটেল/অডিও কার্ডের নিচে দেখায় */
   #fixAudioCard{border:1px solid #7c6cff}
+  /* সিরিজ / এপিসোড তালিকা — নাম দেখে এপিসোড বাছাই করার জন্য */
+  #seriesList{display:flex; flex-direction:column; gap:8px}
+  .epRow{display:flex; gap:10px; align-items:center; width:100%; text-align:left; background:#232a3f;
+    border:1px solid #2a3352; border-radius:10px; padding:10px 12px; color:#fff; cursor:pointer; font-size:.95rem; min-height:48px}
+  .epRow .epNo{background:var(--accent2); border-radius:8px; min-width:34px; height:34px; flex:none;
+    display:flex; align-items:center; justify-content:center; font-weight:700}
+  .epRow .epName{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+  .epRow .epSize{opacity:.7; font-size:.85rem; white-space:nowrap; flex:none}
+  .epRow.active{border-color:var(--accent2); background:#2c3450}
   .chk input{width:20px; height:20px; accent-color:var(--accent)}
   .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:middle}
 </style>
@@ -93,9 +102,9 @@
     <div class="card">
       <h2>১. মুভি ফাইল বাছাই করো</h2>
       <label class="pick" id="pickLabel">
-        <input type="file" id="fileInput" accept="video/*,.mkv,.mp4,.webm,.mov">
+        <input type="file" id="fileInput" accept="video/*,.mkv,.mp4,.webm,.mov" multiple>
         <strong>📂 এখানে চাপো</strong>
-        <span id="fileName">ফোন থেকে একটা ভিডিও ফাইল বাছাই করো</span>
+        <span id="fileName">ফোন থেকে একটা ভিডিও বাছাই করো — সিরিজ হলে সব এপিসোড একসাথে বাছাই করো, নাম দেখে এপিসোড বাছাই করা যাবে</span>
       </label>
       <div id="previewBox" class="hidden" style="margin-top:12px">
         <div class="vwrap">
@@ -109,8 +118,20 @@
         </div>
         <input type="range" id="seek" min="0" max="0" step="0.1" value="0">
         <div class="time"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+        <div class="row" style="margin-top:8px"><button id="nextEpBtn2" class="hidden">⏭ পরের এপিসোড</button></div>
       </div>
       <div id="formatWarn" class="alert hidden"></div>
+    </div>
+
+    <!-- সিরিজ — ২টার বেশি ফাইল বাছাই করলেই দেখায় -->
+    <div class="card hidden" id="seriesCard">
+      <h2>📺 সিরিজ — এপিসোড বাছাই করো</h2>
+      <p class="note">নাম দেখে এপিসোড চাপো — সিরিয়াল ঠিক রাখা আছে (১, ২, ৩…)। একটা শেষ হলে পরেরটা নিজে নিজে চলবে।</p>
+      <div id="seriesList"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="nextEpBtn">⏭ পরের এপিসোড</button>
+      </div>
+      <p class="note" id="seriesStatus"></p>
     </div>
 
     <div class="card hidden" id="saCard">
@@ -143,7 +164,7 @@
       <!-- ফোনেই অডিও ঠিক করা — শুধু খারাপ অডিও কোডেক ধরা পড়লেই দেখায় (refreshAudio থেকে নিয়ন্ত্রিত হয়) -->
       <div id="fixAudioCard" class="hidden" style="margin-top:14px; background:#232a3f; border-radius:12px; padding:12px">
         <h2 style="font-size:1rem; margin:0 0 8px">🔊 অডিও ঠিক করো — ফোনেই</h2>
-        <p class="note" id="fixAudioInfo">শুধু শব্দটা (অডিও) AAC-তে বদলে যাবে — ভিডিও আবার বানানো হয় না, তাই ফাইলটা ফোনেই থাকবে আর ল্যাপটপ লাগবে না। প্রথমবার ইঞ্জিন (~৩২ MB) একবার ডাউনলোড হবে। ২ ঘণ্টার মুভির অডিও বদলাতে ফোনে কয়েক মিনিট লাগতে পারে। আউটপুটের জন্য ~১০০–২০০ MB খালি জায়গা লাগবে।</p>
+        <p class="note" id="fixAudioInfo">শুধু শব্দটা (অডিও) AAC-তে বদলে যাবে (১২৮k, স্টেরিও) — ভিডিও আবার বানানো হয় না, তাই ফাইলটা ফোনেই থাকবে আর ল্যাপটপ লাগবে না। প্রথমবার ইঞ্জিন (~৩২ MB) একবার ডাউনলোড হবে। অডিও ৫ মিনিট করে ভাগ করে বদলাবে — প্রথম অংশ তৈরি হলেই দেখা শুরু করতে পারো, বাকি অংশ পেছনে তৈরি হতে থাকবে। নতুন সেটিংসে (১২৮k স্টেরিও) আগের মুভিগুলো একবার আবার বদলাতে হবে। আউটপুটের জন্য ~১০০–২০০ MB খালি জায়গা লাগবে।</p>
         <button class="primary" id="fixAudioBtn">🔊 অডিও ঠিক করো — ফোনেই</button>
         <div class="row" style="margin-top:8px">
           <button id="fixAudioUse" class="hidden">✅ ঠিক করা অডিও চালাও</button>
@@ -383,7 +404,12 @@ function hiFiAudio(sdp){
    এই ফাংশনটা Blob Worker হিসেবে চলে; পেজ লোডের সময় ffmpeg একদম
    নামে না — "অডিও ঠিক করো" চাপলেই শুধু ইঞ্জিন নামে।
    ভেতরে চলা কমান্ড (ভিডিও আবার বানানো হয় না, শুধু অডিও):
-     ffmpeg -i <ইনপুট> -map 0:a:<নম্বর> -vn -c:a aac -b:a 192k out.m4a
+     ffmpeg -ss <শুরু> -i <ইনপুট> -t 300 -map 0:a:<নম্বর> -vn -c:a aac -b:a 128k -ac 2 chunk.m4a
+   অডিও ৫ মিনিটের (৩০০ সেকেন্ড) ভাগে ভাগ করে বদলানো হয় — প্রথম ভাগ তৈরি
+   হলেই দেখা শুরু করা যায়, বাকি ভাগ পেছনে তৈরি হতে থাকে। ভাগ করে না
+   পারলে (যেমন সময় জানা না থাকলে) পুরো ফাইল একবারে বদলানো হয়
+   (একই ১২৮k স্টেরিও সেটিংস)। ক্যাশের চাবি v2 — পুরোনো ১৯২k সেটিংসে
+   বানানো অডিও আবার বানানো হয়, চুপচাপ পুরোনোটা ব্যবহার করা হয় না।
    বড় ফাইল (২–৫ GB): WORKERFS মাউন্ট থাকলে ffmpeg ফাইলটা ডিস্ক থেকে
    টুকরো টুকরো পড়ে — পুরো ফাইল একবারে মেমোরিতে (writeFile/fetchFile)
    ঢোকানো হয় না। WORKERFS না থাকলে ৫০০ MB-র নিচের ফাইলেই শুধু
@@ -408,6 +434,17 @@ function ffmpegFixWorker(){
   }
   self.onmessage = async function(ev){
     const d = ev.data || {};
+    const CHUNK = 300; // ৫ মিনিট — একেক ভাগ এতটুকু অডিও
+    // ভাগ করে বদলানোর অগ্রগতি: কোন ভাগ চলছে, ভাগের ভেতরে কতটুকু হয়েছে।
+    let progChunk = 0, progChunkLen = CHUNK, progTotal = 1, progMode = 'full';
+    function reportProgress(t){
+      if(progMode === 'chunks' && progTotal > 0){
+        const pct = Math.min(100, ((progChunk + (progChunkLen > 0 ? t / progChunkLen : 0)) / progTotal) * 100);
+        post('progress', { pct: pct, label: 'অডিও বদলাচ্ছে… (অংশ ' + (progChunk + 1) + ' / ' + progTotal + ')' });
+      } else if(d.duration > 0){
+        post('progress', { pct: Math.min(100, (t / d.duration) * 100), label: 'অডিও বদলাচ্ছে…' });
+      }
+    }
     try {
       post('stage', { label: '⏳ ইঞ্জিন নামছে… (প্রথমবার ~৩২ MB, একবারই লাগবে)' });
       if(typeof self.importScripts === 'function') self.importScripts(d.coreURL);
@@ -423,9 +460,7 @@ function ffmpegFixWorker(){
         print: function(){},
         printErr: function(msg){
           const t = parseTime(msg);
-          if(t !== null && d.duration > 0){
-            post('progress', { pct: Math.min(100, (t / d.duration) * 100), label: 'অডিও বদলাচ্ছে…' });
-          }
+          if(t !== null) reportProgress(t);
         }
       });
       // কোরের printErr ভেতরে logger-কে ডাকে — তাই setLogger দিয়েও
@@ -435,9 +470,7 @@ function ffmpegFixWorker(){
           core.setLogger(function(log){
             const msg = log && log.message ? log.message : '';
             const t = parseTime(msg);
-            if(t !== null && d.duration > 0){
-              post('progress', { pct: Math.min(100, (t / d.duration) * 100), label: 'অডিও বদলাচ্ছে…' });
-            }
+            if(t !== null) reportProgress(t);
           });
         } catch(e){}
       }
@@ -464,42 +497,116 @@ function ffmpegFixWorker(){
         core.FS.writeFile('/input.bin', buf);
         inputPath = '/input.bin';
       }
-      post('stage', { label: '⏳ অডিও বদলাচ্ছে… ভিডিও আবার বানানো হচ্ছে না।' });
-      const args = ['-i', inputPath, '-map', '0:a:' + (d.trackIndex || 0), '-vn', '-c:a', 'aac', '-b:a', '192k', '/out.m4a'];
-      let code = 0;
+      const dur = d.duration || 0;
+      const key = d.cacheKey; // চাবি v2 — ফাইলের নাম নয়, মূল অংশ (কোনো এক্সটেনশন নেই)
+      const chunkName = function(i){ return key + '-chunk-' + i + '.m4a'; };
+      const fullName = key + '.m4a';
+      const manifestName = key + '.json';
+      // --- OPFS সাহায্যকারী (ওয়ার্কারের ভেতরে) ---
+      async function opfsRootW(){
+        try {
+          if(self.navigator && self.navigator.storage && self.navigator.storage.getDirectory) return await self.navigator.storage.getDirectory();
+        } catch(e){}
+        return null;
+      }
+      async function opfsFileExists(name){
+        try {
+          const root = await opfsRootW(); if(!root) return false;
+          const h = await root.getFileHandle(name);
+          const f = await h.getFile();
+          return f.size > 1000;
+        } catch(e){ return false; }
+      }
+      async function opfsWrite(name, data){
+        const root = await opfsRootW();
+        if(!root) throw new Error('OPFS পাওয়া যায়নি।');
+        const h = await root.getFileHandle(name, { create: true });
+        const w = await h.createWritable();
+        await w.write(data);
+        await w.close();
+      }
       // FIX (2026-12-04): এই বিল্ডে callMain নেই — API হলো core.exec(...args),
       // যা Module["ret"] (0 = সফল) ফেরত দেয়।
-      if(typeof core.exec !== 'function') throw new Error('ffmpeg ইঞ্জিনে exec পাওয়া যায়নি।');
-      try { code = core.exec.apply(core, args); }
-      catch(e){
-        // Emscripten exit-কে ভুল হিসেবে ছুড়ে দেয়; status 0 মানে সফল।
-        if(e && e.status === 0) code = 0;
-        else throw e;
+      function runFfmpeg(args){
+        if(typeof core.exec !== 'function') throw new Error('ffmpeg ইঞ্জিনে exec পাওয়া যায়নি।');
+        let code = 0;
+        try { code = core.exec.apply(core, args); }
+        catch(e){
+          // Emscripten exit-কে ভুল হিসেবে ছুড়ে দেয়; status 0 মানে সফল।
+          if(e && e.status === 0) code = 0;
+          else throw e;
+        }
+        return code;
+      }
+      // --- পুরো ফাইল একবারে (ফলব্যাক — ভাগ করে না পারলে) ---
+      async function transcodeFull(){
+        post('stage', { label: '⏳ পুরো অডিও একবারে বদলাচ্ছে… (ভাগ করে করা যায়নি, তাই একটু সময় লাগবে)' });
+        progMode = 'full';
+        const args = ['-i', inputPath, '-map', '0:a:' + (d.trackIndex || 0), '-vn', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '/out.m4a'];
+        const code = runFfmpeg(args);
+        if(code !== 0) throw new Error('ffmpeg থেমে গেছে (কোড ' + code + ')। এই ফাইলে হয়তো অডিও ট্র্যাক নেই, বা ট্র্যাকের নম্বরটা মিলছে না।');
+        let out = null;
+        try { out = core.FS.readFile('/out.m4a'); } catch(e){ out = null; }
+        if(!out || !out.length) throw new Error('ঠিক করা অডিও তৈরি হয়নি — এই ফাইলে অডিও ট্র্যাক আছে কি না দেখো।');
+        try { core.FS.unlink('/out.m4a'); } catch(e){}
+        // আউটপুট ওয়ার্কারের ভেতরেই OPFS-এ লেখো; না পারলে বাফারটা মূল থ্রেডে ট্রান্সফার করে পাঠাও।
+        let saved = false;
+        try { await opfsWrite(fullName, out); saved = true; } catch(e){ saved = false; }
+        if(saved){
+          post('done', { mode: 'full', via: 'opfs', key: key, size: out.length });
+        } else {
+          self.postMessage({ type: 'done', mode: 'full', via: 'transfer', key: key, size: out.length, data: out.buffer }, [out.buffer]);
+        }
+      }
+      // --- ভাগ করে বদলানো (মূল পথ): ৫ মিনিট করে, প্রথম ভাগ হলেই দেখা যাবে ---
+      if(dur > 0 && isFinite(dur)){
+        const total = Math.ceil(dur / CHUNK);
+        progMode = 'chunks'; progTotal = total;
+        post('stage', { label: '⏳ অডিও ৫ মিনিট করে ভাগ করে বদলাচ্ছে… প্রথম অংশ তৈরি হলেই দেখা যাবে।' });
+        let ok = true, failMsg = '';
+        for(let i = 0; i < total; i++){
+          progChunk = i;
+          const start = i * CHUNK;
+          const len = Math.min(CHUNK, dur - start);
+          progChunkLen = len;
+          // আগেই বানানো অংশ থাকলে (বাতিলের পর আবার চেষ্টা) আবার বানিও না — সেখান থেকে শুরু করো।
+          if(await opfsFileExists(chunkName(i))){
+            post('chunkReady', { index: i, total: total, key: key, fromCache: true });
+            post('progress', { pct: ((i + 1) / total) * 100, label: 'অডিও বদলাচ্ছে… (অংশ ' + (i + 1) + ' / ' + total + ')' });
+            continue;
+          }
+          // -ss ইনপুটের আগে = দ্রুত সিক; -t = শুধু এই ভাগটুকু; ভিডিও একদম বানানো হয় না।
+          const args = ['-ss', String(start), '-i', inputPath, '-t', String(len), '-map', '0:a:' + (d.trackIndex || 0), '-vn', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-avoid_negative_ts', 'make_zero', '/chunk.m4a'];
+          let code = 0;
+          try { code = runFfmpeg(args); }
+          catch(e){ ok = false; failMsg = e && e.message ? e.message : String(e); break; }
+          if(code !== 0){ ok = false; failMsg = 'ffmpeg থেমে গেছে (কোড ' + code + ', অংশ ' + (i + 1) + ')।'; break; }
+          let out = null;
+          try { out = core.FS.readFile('/chunk.m4a'); } catch(e){ out = null; }
+          if(!out || !out.length){ ok = false; failMsg = 'অংশ ' + (i + 1) + ' তৈরি হয়নি।'; break; }
+          try { core.FS.unlink('/chunk.m4a'); } catch(e){}
+          try { await opfsWrite(chunkName(i), out); }
+          catch(e){ ok = false; failMsg = 'অংশ ' + (i + 1) + ' সংরক্ষণ করা যায়নি (OPFS পাওয়া যায়নি)।'; break; }
+          post('chunkReady', { index: i, total: total, key: key });
+          post('progress', { pct: ((i + 1) / total) * 100, label: 'অডিও বদলাচ্ছে… (অংশ ' + (i + 1) + ' / ' + total + ')' });
+        }
+        if(ok){
+          // ম্যানিফেস্ট লেখো — কত ভাগ, প্রতিটা কত লম্বা, মোট সময়।
+          try {
+            const manifest = JSON.stringify({ v: 2, chunks: total, chunkLen: CHUNK, duration: dur });
+            await opfsWrite(manifestName, new TextEncoder().encode(manifest));
+          } catch(e){}
+          post('done', { mode: 'chunks', via: 'opfs', key: key, chunks: total, size: 0 });
+        } else {
+          // ভাগ করে না পারলে পুরো ফাইল একবারে — ধীর, কিন্তু শব্দ আসবে।
+          post('fallback', { message: failMsg });
+          await transcodeFull();
+        }
+      } else {
+        // সময় জানা নেই — ভাগ করা যাবে না, পুরো ফাইল একবারে।
+        await transcodeFull();
       }
       if(mounted){ try { core.FS.unmount('/in'); } catch(e){} }
-      if(code !== 0) throw new Error('ffmpeg থেমে গেছে (কোড ' + code + ')। এই ফাইলে হয়তো অডিও ট্র্যাক নেই, বা ট্র্যাকের নম্বরটা মিলছে না।');
-      let out = null;
-      try { out = core.FS.readFile('/out.m4a'); } catch(e){ out = null; }
-      if(!out || !out.length) throw new Error('ঠিক করা অডিও তৈরি হয়নি — এই ফাইলে অডিও ট্র্যাক আছে কি না দেখো।');
-      try { core.FS.unlink('/out.m4a'); } catch(e){}
-      // --- আউটপুট: ওয়ার্কারের ভেতরেই OPFS-এ লেখো ---
-      let savedToOpfs = false;
-      try {
-        if(self.navigator && self.navigator.storage && self.navigator.storage.getDirectory){
-          const root = await self.navigator.storage.getDirectory();
-          const h = await root.getFileHandle(d.cacheKey, { create: true });
-          const w = await h.createWritable();
-          await w.write(out);
-          await w.close();
-          savedToOpfs = true;
-        }
-      } catch(e){ savedToOpfs = false; }
-      if(savedToOpfs){
-        post('done', { via: 'opfs', key: d.cacheKey, size: out.length });
-      } else {
-        // OPFS না থাকলে শুধু তখনই আউটপুট বাফারটা মূল থ্রেডে ট্রান্সফার করে পাঠাও।
-        self.postMessage({ type: 'done', via: 'transfer', key: d.cacheKey, size: out.length, data: out.buffer }, [out.buffer]);
-      }
     } catch(e){
       const msg = e && e.message ? e.message : String(e);
       post('error', { message: msg });
@@ -873,10 +980,20 @@ function startHost(){
     showAlert($('formatWarn'), 'এই ব্রাউজারে ভিডিও পাঠানো যাবে না। Android-এ <b>Google Chrome</b> দিয়ে খোলো।');
   }
 
-  /* --- ফাইল বাছাই --- */
-  fileInput.addEventListener('change', () => {
-    const f = fileInput.files && fileInput.files[0];
+  /* --- ফাইল বাছাই / সিরিজ ---
+     ফোনের পিকারে ফাইলের নাম দেখায় না (শুধু সময়, আর MKV-র থাম্বনেইল কালো),
+     তাই সিরিজের সব এপিসোড একসাথে বাছাই করলে অ্যাপেই নামসহ তালিকা দেখানো হয়।
+     loadMovieFile(f) — একটা ফাইল চালানোর কাজ, আগে change হ্যান্ডলারে যা ছিল
+     ঠিক সেটাই (নাম দেখানো, সাবটাইটেল খোঁজা, অডিও পরীক্ষা, ঠিক করা অডিও রিসেট)। */
+  let currentMovieFile = null;  // এখন যেটা চলছে — সিরিজেও এটাই আসল ফাইল
+  let seriesFiles = [];         // সিরিজ বাছাই করলে নাম দিয়ে সাজানো ফাইলগুলো
+  let seriesIndex = -1;         // seriesFiles-এ বর্তমান এপিসোড (-1 = সিরিজ নয়)
+  // সংখ্যাসহ নাম সাজানো — Episode 10 যাবে Episode 9-এর পরে, 1-এর পরে নয়।
+  const naturalSort = new Intl.Collator(undefined, { numeric: true });
+
+  function loadMovieFile(f, autoplay){
     if(!f) return;
+    currentMovieFile = f;
     resetFixedAudio();
     if(objUrl) URL.revokeObjectURL(objUrl);
     objUrl = URL.createObjectURL(f);
@@ -886,7 +1003,62 @@ function startHost(){
     $('previewBox').classList.remove('hidden');
     $('saCard').classList.remove('hidden');
     movie.load();
+    if(autoplay) movie.play().catch(() => {});
     resetSubsForMovie(f);
+  }
+  function updateNextButtons(){
+    const hasNext = seriesFiles.length > 1 && seriesIndex >= 0 && seriesIndex < seriesFiles.length - 1;
+    $('nextEpBtn').disabled = !hasNext;
+    $('nextEpBtn2').classList.toggle('hidden', seriesFiles.length <= 1);
+    $('nextEpBtn2').disabled = !hasNext;
+  }
+  function renderSeriesList(){
+    const list = $('seriesList');
+    list.innerHTML = '';
+    seriesFiles.forEach((f, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'epRow' + (i === seriesIndex ? ' active' : '');
+      const no = document.createElement('span'); no.className = 'epNo'; no.textContent = bnDigits(i + 1);
+      const nm = document.createElement('span'); nm.className = 'epName'; nm.textContent = f.name;
+      const sz = document.createElement('span'); sz.className = 'epSize'; sz.textContent = bnDigits((f.size / 1048576).toFixed(0)) + ' MB';
+      b.append(no, nm, sz);
+      b.addEventListener('click', () => playEpisode(i, true));
+      list.appendChild(b);
+    });
+    updateNextButtons();
+  }
+  function playEpisode(i, auto){
+    if(i < 0 || i >= seriesFiles.length) return;
+    seriesIndex = i;
+    renderSeriesList();
+    $('seriesStatus').textContent = '▶ চলছে: ' + seriesFiles[i].name;
+    loadMovieFile(seriesFiles[i], auto);
+  }
+  function nextEpisode(){
+    if(seriesFiles.length > 1 && seriesIndex >= 0 && seriesIndex < seriesFiles.length - 1) playEpisode(seriesIndex + 1, true);
+  }
+  $('nextEpBtn').addEventListener('click', nextEpisode);
+  $('nextEpBtn2').addEventListener('click', nextEpisode);
+
+  fileInput.addEventListener('change', () => {
+    const files = fileInput.files ? Array.from(fileInput.files) : [];
+    if(!files.length) return;
+    if(files.length === 1){
+      // একটা ফাইল — আগের মতোই, সিরিজের কিছু দেখাবে না।
+      seriesFiles = []; seriesIndex = -1;
+      $('seriesCard').classList.add('hidden');
+      $('seriesStatus').textContent = '';
+      updateNextButtons();
+      loadMovieFile(files[0], false);
+      return;
+    }
+    // ২টার বেশি ফাইল — নাম দিয়ে সাজিয়ে তালিকা দেখাও, প্রথম এপিসোড চালাও।
+    seriesFiles = files.slice().sort((a, b) => naturalSort.compare(a.name, b.name));
+    seriesIndex = 0;
+    $('seriesCard').classList.remove('hidden');
+    renderSeriesList();
+    loadMovieFile(seriesFiles[0], false);
   });
   movie.addEventListener('error', () => {
     showAlert($('formatWarn'), 'এই ফাইলটা Chrome চালাতে পারছে না। সাধারণত <b>MP4</b> (H.264) ফাইল সবচেয়ে ভালো চলে। কিছু MKV বা পুরোনো AVI ফাইলে সমস্যা হয়।');
@@ -949,7 +1121,8 @@ function startHost(){
   async function ensureMkvScan(){
     if(mkvCues) return true;
     if(scanning) return false;
-    const f = fileInput.files && fileInput.files[0];
+    // সিরিজে এপিসোড বদলালে এটাই বর্তমান ফাইল — files[0] সবসময় প্রথমটাই থাকে।
+    const f = currentMovieFile || (fileInput.files && fileInput.files[0]);
     if(!f || !mkvInfo) return false;
     const my = movieToken;
     scanning = true;
@@ -1079,9 +1252,12 @@ function startHost(){
      ফোনেই অডিও ঠিক করা (ffmpeg.wasm) — ল্যাপটপ লাগবে না
      ----------------------------------------------------------------------
      কী করে: খারাপ অডিও (DTS / AC-3 / E-AC-3 / TrueHD / MLP) ধরা পড়লে শুধু
-     অডিও ট্র্যাকটা AAC-তে বদলায়। ভিডিও একদম আবার বানানো হয় না।
-     ভেতরে চলা ffmpeg কমান্ড:
-       ffmpeg -i <ইনপুট> -map 0:a:<বাছাই করা অডিওর নম্বর> -vn -c:a aac -b:a 192k out.m4a
+     অডিও ট্র্যাকটা AAC-তে বদলায় (১২৮k, স্টেরিও)। ভিডিও একদম আবার বানানো হয় না।
+     ভেতরে চলা ffmpeg কমান্ড (প্রতি ৫ মিনিটের ভাগে):
+       ffmpeg -ss <শুরু> -i <ইনপুট> -t 300 -map 0:a:<বাছাই করা অডিওর নম্বর> -vn -c:a aac -b:a 128k -ac 2 chunk.m4a
+     প্রথম ভাগ তৈরি হলেই দেখা শুরু করা যায়, বাকি ভাগ পেছনে তৈরি হতে থাকে।
+     ভাগ করে না পারলে পুরো ফাইল একবারে বদলানো হয় (একই ১২৮k স্টেরিও)।
+     ক্যাশের চাবি v2 — পুরোনো ১৯২k সেটিংসের অডিও আবার বানানো হয়।
      বড় ফাইল (২–৫ GB): পুরো ফাইল একবারে মেমোরিতে ঢোকানো হয় না।
      WORKERFS মাউন্ট থাকলে ffmpeg ফাইলটা ডিস্ক থেকে টুকরো টুকরো পড়ে।
      WORKERFS না পাওয়া গেলে ৫০০ MB-র নিচের ফাইলেই শুধু পুরো ফাইল
@@ -1092,6 +1268,10 @@ function startHost(){
   const FFMPEG_WASM_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm';
   let fixedAudioActive = false, fixedAudioUrl = null, fixedAudioStream = null;
   let fixWorker = null, fixRunning = false, fixSyncTimer = null, fixSyncBound = false, fixCacheKey = null;
+  // ভাগ করা অডিওর অবস্থা: কোন ভাগগুলো তৈরি, এখন কোন ভাগ বাজছে, পরের ভাগের জন্য অপেক্ষা হচ্ছে কি না।
+  let fixChunks = null, fixChunkIndex = -1, fixReadyChunks = 0, fixWaitingForChunk = false, fixWaitingIndex = -1;
+  let fixChunkUrls = {}; // ভাগের নম্বর -> object URL (একই <audio> এলিমেন্টে শুধু src বদলায়)
+  let fixChunkLoadToken = 0; // বাসি loadedmetadata হ্যান্ডলার যাতে না চলে
   const fixedAudio = $('fixedAudio');
 
   function selectedAudioIndex(){
@@ -1102,7 +1282,11 @@ function startHost(){
   }
   function fixCacheKeyFor(f, idx){
     const safe = String(f.name).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-60) || 'movie';
-    return 'mt-fixed-' + safe + '-' + f.size + '-a' + idx + '.m4a';
+    // v2 চাবি (১২৮k স্টেরিও): পুরোনো ১৯২k সেটিংসের ক্যাশ আর মিলবে না, তাই
+    // আগের মুভিগুলো নতুন সেটিংসে একবার আবার বানানো হবে। চাবিতে এক্সটেনশন
+    // নেই — পুরো ফাইল হয় <চাবি>.m4a, ভাগগুলো হয় <চাবি>-chunk-<n>.m4a,
+    // আর ম্যানিফেস্ট হয় <চাবি>.json।
+    return 'mt-fixed-v2-128k-st-' + safe + '-' + f.size + '-a' + idx;
   }
   async function opfsRoot(){
     if(!navigator.storage || !navigator.storage.getDirectory) return null;
@@ -1114,6 +1298,25 @@ function startHost(){
       const h = await root.getFileHandle(key);
       const f = await h.getFile();
       return f.size > 1000 ? f : null;
+    } catch(e){ return null; }
+  }
+  // ভাগ করা ক্যাশ খোঁজা: ম্যানিফেস্ট (<চাবি>.json) পড়ে প্রতিটা ভাগের
+  // ফাইল আছে কি না যাচাই করো — একটা ভাগও না থাকলে ক্যাশ অসম্পূর্ণ।
+  async function findCachedChunks(key){
+    const root = await opfsRoot(); if(!root) return null;
+    try {
+      const mh = await root.getFileHandle(key + '.json');
+      const mf = await mh.getFile();
+      const manifest = JSON.parse(await mf.text());
+      if(!manifest || manifest.v !== 2 || !manifest.chunks) return null;
+      const files = [];
+      for(let i = 0; i < manifest.chunks; i++){
+        const h = await root.getFileHandle(key + '-chunk-' + i + '.m4a');
+        const f = await h.getFile();
+        if(f.size <= 1000) return null;
+        files.push(f);
+      }
+      return { manifest: manifest, files: files };
     } catch(e){ return null; }
   }
   async function saveBufferToOpfs(key, buf){
@@ -1133,7 +1336,7 @@ function startHost(){
   }
   // খারাপ অডিও থাকলে (বা শব্দ না-বাজার সন্দেহ থাকলে) কার্ডটা দেখাও; ভালো অডিওতে (AAC/Opus/Vorbis/MP3/FLAC) লুকাও।
   async function showFixCardIfNeeded(){
-    const f = fileInput.files && fileInput.files[0];
+    const f = currentMovieFile || (fileInput.files && fileInput.files[0]);
     if(!f){ $('fixAudioCard').classList.add('hidden'); return; }
     const mk = mkvInfo ? mkvInfo.tracks.filter(t => t.type === 2) : [];
     const bad = mk.filter(t => /^A_(AC3|EAC3|E-AC-3|DTS|TRUEHD|MLP)/i.test(t.codec));
@@ -1156,11 +1359,15 @@ function startHost(){
     $('fixAudioOff').classList.add('hidden');
     if(!fixRunning) setFixStatus('');
     fixCacheKey = fixCacheKeyFor(f, selectedAudioIndex());
-    const cached = await findCachedAudio(fixCacheKey);
+    // ভাগ করা ক্যাশ আগে, তারপর পুরো ফাইলের ক্যাশ (ফলব্যাক মোডের)।
+    const cachedChunks = await findCachedChunks(fixCacheKey);
     // ফাইল বদলে গেলে বা ঠিক করা অডিও চালু হয়ে গেলে এই চেকটা বাসি হতে পারে — তাই আবার যাচাই করো।
-    if(!fileInput.files || !fileInput.files[0] || fileInput.files[0] !== f) return;
+    if(currentMovieFile !== f) return;
     if(fixedAudioActive) return;
-    if(cached){
+    const cached = cachedChunks ? null : await findCachedAudio(fixCacheKey + '.m4a');
+    if(currentMovieFile !== f) return;
+    if(fixedAudioActive) return;
+    if(cachedChunks || cached){
       setFixStatus('✅ এই মুভির অডিও আগেই ঠিক করা আছে — আবার বানাতে হবে না।');
       $('fixAudioUse').classList.remove('hidden');
       $('fixAudioBtn').textContent = '🔁 আবার নতুন করে বানাও';
@@ -1169,7 +1376,7 @@ function startHost(){
     }
   }
   function startFixAudio(){
-    const f = fileInput.files && fileInput.files[0];
+    const f = currentMovieFile || (fileInput.files && fileInput.files[0]);
     if(!f || fixRunning) return;
     const idx = selectedAudioIndex();
     const key = fixCacheKeyFor(f, idx);
@@ -1181,7 +1388,10 @@ function startHost(){
     $('fixAudioBarWrap').classList.remove('hidden');
     $('fixAudioBar').style.width = '0%';
     setFixStatus('⏳ দেখছি এই মুভির অডিও আগেই ঠিক করা আছে কি না…');
-    findCachedAudio(key).then(async cached => {
+    findCachedChunks(key).then(async chunked => {
+      if(!fixRunning) return;
+      if(chunked){ finishFixAudioChunks(chunked, key); return; }
+      const cached = await findCachedAudio(key + '.m4a');
       if(!fixRunning) return;
       if(cached){ finishFixAudio(cached, key); return; }
       setFixStatus('⏳ ইঞ্জিন নামছে… (প্রথমবার ~৩২ MB, একবারই লাগবে)');
@@ -1201,7 +1411,9 @@ function startHost(){
         const d = ev.data || {};
         if(d.type === 'progress'){ setFixProgress(d.pct, d.label || 'অডিও বদলাচ্ছে…'); }
         else if(d.type === 'stage'){ setFixStatus(d.label || ''); }
-        else if(d.type === 'done'){ finishFixAudioFromWorker(d, key); }
+        else if(d.type === 'chunkReady'){ onFixChunkReady(d); }
+        else if(d.type === 'fallback'){ setFixStatus('⚠️ ভাগ করে বদলানো যায়নি — পুরো ফাইল একবারে বদলানো হচ্ছে, একটু সময় লাগবে।' + (d.message ? ' (' + d.message + ')' : '')); }
+        else if(d.type === 'done'){ if(d.mode === 'chunks') finishFixAudioChunksDone(d, key); else finishFixAudioFromWorker(d, key); }
         else if(d.type === 'error'){ fixFail(d.message || 'অডিও বদলানো যায়নি।'); }
       };
       worker.onerror = () => fixFail('ইঞ্জিন চালু করা যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করো।');
@@ -1211,13 +1423,124 @@ function startHost(){
   async function finishFixAudioFromWorker(d, key){
     try {
       if(d.via === 'transfer' && d.data){
-        const ok = await saveBufferToOpfs(key, new Uint8Array(d.data));
+        const ok = await saveBufferToOpfs(key + '.m4a', new Uint8Array(d.data));
         if(!ok) throw new Error('ঠিক করা অডিও সংরক্ষণ করা যায়নি (OPFS পাওয়া যায়নি)।');
       }
-      const cached = await findCachedAudio(key);
+      const cached = await findCachedAudio(key + '.m4a');
       if(!cached) throw new Error('ঠিক করা অডিওটা সংরক্ষণ করা যায়নি।');
       finishFixAudio(cached, key);
     } catch(e){ fixFail(e.message || 'ঠিক করা অডিওটা পাওয়া যায়নি।'); }
+  }
+  // --- ভাগ করা অডিও চালানো (দেখতে দেখতে বদলাবে) ---
+  function fixChunkUrl(i, file){
+    if(fixChunkUrls[i]) return fixChunkUrls[i];
+    const url = URL.createObjectURL(file);
+    fixChunkUrls[i] = url;
+    return url;
+  }
+  async function loadFixChunkFile(i){
+    // ক্যাশে ভাগের ফাইলগুলো থাকলে সেখান থেকে, নইলে OPFS থেকে নাম দিয়ে নাও।
+    if(fixChunks && fixChunks.files && fixChunks.files[i]) return fixChunks.files[i];
+    if(!fixCacheKey) return null;
+    return await findCachedAudio(fixCacheKey + '-chunk-' + i + '.m4a');
+  }
+  function loadFixChunk(i, offsetSec){
+    // একই <audio> এলিমেন্টে শুধু src বদলায় — captureStream ট্র্যাক একই
+    // থাকে, তাই দর্শকের কল ভাঙে না (এটা পরীক্ষা করা হয়নি — রিপোর্ট দেখো)।
+    const myToken = ++fixChunkLoadToken;
+    loadFixChunkFile(i).then(file => {
+      if(!file || !fixChunks || i >= fixChunks.total) return;
+      if(myToken !== fixChunkLoadToken) return;
+      const url = fixChunkUrl(i, file);
+      fixChunkIndex = i;
+      const onMeta = () => {
+        if(myToken !== fixChunkLoadToken) return;
+        fixedAudio.removeEventListener('loadedmetadata', onMeta);
+        try { fixedAudio.currentTime = Math.max(0, Math.min(offsetSec || 0, fixedAudio.duration || 0)); } catch(e){}
+        if(!movie.paused && !movie.ended) fixedAudio.play().catch(() => {});
+      };
+      fixedAudio.addEventListener('loadedmetadata', onMeta);
+      if(fixedAudio.src !== url){ fixedAudio.src = url; fixedAudio.load(); }
+      if(fixedAudio.readyState >= 1) onMeta();
+    });
+  }
+  function onFixChunkReady(d){
+    if(!fixRunning) return;
+    if(d.key && fixCacheKey && d.key !== fixCacheKey) return;
+    fixReadyChunks = Math.max(fixReadyChunks, (d.index || 0) + 1);
+    const total = d.total || (fixChunks ? fixChunks.total : 0);
+    if(total) setFixProgress((fixReadyChunks / total) * 100, 'অডিও বদলাচ্ছে… (অংশ ' + bnDigits(fixReadyChunks) + ' / ' + bnDigits(total) + ')');
+    // প্রথম অংশ তৈরি হলেই দেখা শুরু করা যাবে — বাকিটা পেছনে তৈরি হতে থাকবে।
+    if(d.index === 0 && !fixedAudioActive && !fixChunks){
+      fixChunks = { key: fixCacheKey, total: total, chunkLen: 300, duration: movie.duration || 0, files: null };
+      startChunkedPlayback();
+      return;
+    }
+    // পরের অংশের জন্য ভিডিও থামিয়ে অপেক্ষা চলছিল — এখন তৈরি, আবার চালাও।
+    if(fixWaitingForChunk && fixWaitingIndex >= 0 && fixWaitingIndex < fixReadyChunks){
+      fixWaitingForChunk = false;
+      setFixStatus('✅ পরের অংশ তৈরি — আবার চলছে…');
+      const t = movie.currentTime || 0;
+      loadFixChunk(fixWaitingIndex, t - fixWaitingIndex * (fixChunks ? fixChunks.chunkLen || 300 : 300));
+      movie.play().catch(() => {});
+    }
+  }
+  function startChunkedPlayback(){
+    const t = movie.currentTime || 0;
+    const cl = fixChunks ? (fixChunks.chunkLen || 300) : 300;
+    const idx = fixChunks ? Math.min(Math.floor(t / cl), fixChunks.total - 1) : 0;
+    if(idx >= fixReadyChunks){
+      // চাওয়া অংশ এখনো তৈরি হয়নি — ভিডিও থামিয়ে অপেক্ষা করো।
+      fixWaitingForChunk = true; fixWaitingIndex = idx;
+      if(!movie.paused) movie.pause();
+      setFixStatus('⏳ পরের অংশটুকু তৈরি হচ্ছে, একটু অপেক্ষা করো…');
+      return;
+    }
+    fixChunkIndex = idx;
+    const myToken = ++fixChunkLoadToken;
+    loadFixChunkFile(idx).then(file => {
+      if(!file || myToken !== fixChunkLoadToken) return;
+      const url = fixChunkUrl(idx, file);
+      const onMeta = () => {
+        if(myToken !== fixChunkLoadToken) return;
+        fixedAudio.removeEventListener('loadedmetadata', onMeta);
+        activateFixedAudio();
+        // এখনো বদলানো চললে (প্রথম অংশ থেকে দেখা শুরু) এই লেখা; ক্যাশ থেকে
+        // চালালে finishFixAudioChunks-এর "ঠিক হয়ে গেছে" লেখাটাই থাকবে।
+        if(fixRunning) setFixStatus('✅ প্রথম অংশ তৈরি — দেখতে দেখতে বাকি অংশ তৈরি হচ্ছে…');
+      };
+      fixedAudio.addEventListener('loadedmetadata', onMeta);
+      if(fixedAudio.src !== url){ fixedAudio.src = url; fixedAudio.load(); }
+      if(fixedAudio.readyState >= 1) onMeta();
+    });
+  }
+  function finishFixAudioChunks(chunked, key){
+    fixRunning = false;
+    if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    $('fixAudioBtn').disabled = false;
+    $('fixAudioCancel').classList.add('hidden');
+    fixChunks = { key: key, total: chunked.manifest.chunks, chunkLen: chunked.manifest.chunkLen || 300, duration: chunked.manifest.duration || 0, files: chunked.files };
+    fixReadyChunks = chunked.manifest.chunks;
+    setFixProgress(100, '✅ অডিও ঠিক হয়ে গেছে');
+    startChunkedPlayback();
+    setFixStatus('✅ অডিও ঠিক হয়ে গেছে — এখন মুভির শব্দ এই ঠিক করা অডিও থেকে আসবে, তোমার কাছেও আর ওর কাছেও।');
+  }
+  async function finishFixAudioChunksDone(d, key){
+    const chunked = await findCachedChunks(key);
+    if(!chunked){ fixFail('ঠিক করা অডিওটা সংরক্ষণ করা যায়নি।'); return; }
+    if(fixedAudioActive){
+      // ইতিমধ্যে প্রথম অংশ থেকে চলছে — শুধু সব অংশ তৈরি জানিয়ে দাও।
+      fixRunning = false;
+      if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+      $('fixAudioBtn').disabled = false;
+      $('fixAudioCancel').classList.add('hidden');
+      fixChunks = { key: key, total: chunked.manifest.chunks, chunkLen: chunked.manifest.chunkLen || 300, duration: chunked.manifest.duration || 0, files: chunked.files };
+      fixReadyChunks = chunked.manifest.chunks;
+      setFixProgress(100, '✅ অডিও ঠিক হয়ে গেছে');
+      setFixStatus('✅ অডিও পুরো ঠিক হয়ে গেছে — এখন মুভির শব্দ এই ঠিক করা অডিও থেকে আসবে, তোমার কাছেও আর ওর কাছেও।');
+      return;
+    }
+    finishFixAudioChunks(chunked, key);
   }
   function finishFixAudio(cachedFile, key){
     fixRunning = false;
@@ -1257,7 +1580,9 @@ function startHost(){
     if(!fixedAudioStream){
       setFixStatus('⚠️ ঠিক করা অডিও তোমার ফোনে বাজবে, কিন্তু দর্শকের কাছে শব্দ নাও যেতে পারে (এই ফোনে অডিও ট্র্যাক নেওয়া যায়নি)।');
     }
-    fixedAudio.currentTime = movie.currentTime || 0;
+    // ভাগ করা অডিওতে fixedAudio-র সময় হলো ভাগের ভেতরের অফসেট, ভিডিওর মোট সময় নয়।
+    const target = movie.currentTime || 0;
+    fixedAudio.currentTime = fixChunks ? Math.max(0, target - fixChunkIndex * (fixChunks.chunkLen || 300)) : target;
     if(!movie.paused) fixedAudio.play().catch(() => {});
     if(!fixSyncBound){
       fixSyncBound = true;
@@ -1273,8 +1598,37 @@ function startHost(){
   }
   function syncFixedAudio(){
     if(!fixedAudioActive || !fixedAudio.src) return;
-    const drift = Math.abs((fixedAudio.currentTime || 0) - (movie.currentTime || 0));
-    if(drift > 0.3) fixedAudio.currentTime = movie.currentTime || 0;
+    const target = movie.currentTime || 0;
+    // ভাগ করা অডিও: ভিডিও যে ভাগে আছে, fixedAudio-ও সেই ভাগের ফাইল বাজাবে।
+    if(fixChunks){
+      const cl = fixChunks.chunkLen || 300;
+      const idx = Math.min(Math.floor(target / cl), fixChunks.total - 1);
+      const offset = target - idx * cl;
+      if(fixWaitingForChunk){
+        // অপেক্ষা চলছে — ভাগ তৈরি হয়েছে কি না onFixChunkReady দেখবে।
+        return;
+      }
+      if(idx !== fixChunkIndex){
+        if(idx < fixReadyChunks){
+          loadFixChunk(idx, offset);
+        } else {
+          // পরের ভাগ এখনো তৈরি হয়নি — ভিডিও থামিয়ে অপেক্ষা করো।
+          fixWaitingForChunk = true; fixWaitingIndex = idx;
+          if(!movie.paused) movie.pause();
+          try { fixedAudio.pause(); } catch(e){}
+          setFixStatus('⏳ পরের অংশটুকু তৈরি হচ্ছে, একটু অপেক্ষা করো…');
+        }
+        return;
+      }
+      const drift = Math.abs((fixedAudio.currentTime || 0) - offset);
+      if(drift > 0.3){ try { fixedAudio.currentTime = offset; } catch(e){} }
+      if(movie.paused || movie.ended){ if(!fixedAudio.paused) fixedAudio.pause(); }
+      else if(fixedAudio.paused){ fixedAudio.play().catch(() => {}); }
+      return;
+    }
+    // পুরো ফাইল মোড (আগের মতো)।
+    const drift = Math.abs((fixedAudio.currentTime || 0) - target);
+    if(drift > 0.3) fixedAudio.currentTime = target;
     if(movie.paused || movie.ended){ if(!fixedAudio.paused) fixedAudio.pause(); }
     else if(fixedAudio.paused){ fixedAudio.play().catch(() => {}); }
   }
@@ -1294,6 +1648,11 @@ function startHost(){
     deactivateFixedAudio();
     fixRunning = false;
     if(fixWorker){ try { fixWorker.terminate(); } catch(e){} fixWorker = null; }
+    // ভাগ করা অডিওর অবস্থাও মুছে ফেলো (নতুন এপিসোড/ফাইলে পুরোনো ভাগ চলবে না)।
+    fixChunks = null; fixChunkIndex = -1; fixReadyChunks = 0; fixWaitingForChunk = false; fixWaitingIndex = -1;
+    fixChunkLoadToken++;
+    for(const k in fixChunkUrls){ try { URL.revokeObjectURL(fixChunkUrls[k]); } catch(e){} }
+    fixChunkUrls = {};
     if(fixedAudioUrl){ URL.revokeObjectURL(fixedAudioUrl); fixedAudioUrl = null; }
     try { fixedAudio.removeAttribute('src'); fixedAudio.load(); } catch(e){}
     fixCacheKey = null;
@@ -1313,9 +1672,12 @@ function startHost(){
     setFixStatus('বাতিল হয়েছে। আগের অডিওই চলবে — চাইলে আবার চেষ্টা করো।');
   });
   $('fixAudioUse').addEventListener('click', async () => {
-    const f = fileInput.files && fileInput.files[0]; if(!f) return;
+    const f = currentMovieFile || (fileInput.files && fileInput.files[0]); if(!f) return;
     const key = fixCacheKey || fixCacheKeyFor(f, selectedAudioIndex());
-    const cached = await findCachedAudio(key);
+    fixCacheKey = key;
+    const chunked = await findCachedChunks(key);
+    if(chunked){ finishFixAudioChunks(chunked, key); return; }
+    const cached = await findCachedAudio(key + '.m4a');
     if(!cached){ setFixStatus('ঠিক করা অডিওটা আর পাওয়া যাচ্ছে না — আবার বানাতে হবে।'); $('fixAudioUse').classList.add('hidden'); return; }
     if(fixedAudioUrl) URL.revokeObjectURL(fixedAudioUrl);
     fixedAudioUrl = URL.createObjectURL(cached);
@@ -1421,13 +1783,18 @@ function startHost(){
   });
   const paintPlay = () => { playBtn.textContent = movie.paused ? '▶ চালাও' : '⏸ থামাও'; sendState(); };
   ['play','pause','seeked','ended'].forEach(ev => movie.addEventListener(ev, paintPlay));
+  // সিরিজ চললে একটা এপিসোড শেষ হলে পরেরটা নিজে নিজে চলবে।
+  // 'ended' শুধু চালানো শেষেই আসে, তাই একটা মুভিতে এটা কিছু করবে না।
+  movie.addEventListener('ended', () => {
+    if(seriesFiles.length > 1 && seriesIndex >= 0 && seriesIndex < seriesFiles.length - 1) playEpisode(seriesIndex + 1, true);
+  });
   setInterval(sendState, 3000);
 
   function sendState(){
     if(!viewerConn || !viewerConn.open) return;
     try {
       viewerConn.send({ t: 'state', playing: !movie.paused && !movie.ended, cur: movie.currentTime || 0,
-        dur: movie.duration || 0, title: (fileInput.files && fileInput.files[0] ? fileInput.files[0].name : '') });
+        dur: movie.duration || 0, title: (currentMovieFile ? currentMovieFile.name : '') });
     } catch(e){}
   }
 
