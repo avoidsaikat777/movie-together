@@ -412,8 +412,14 @@ function ffmpegFixWorker(){
       post('stage', { label: '⏳ ইঞ্জিন নামছে… (প্রথমবার ~৩২ MB, একবারই লাগবে)' });
       if(typeof self.importScripts === 'function') self.importScripts(d.coreURL);
       if(typeof self.createFFmpegCore !== 'function') throw new Error('ffmpeg ইঞ্জিন লোড হয়নি (createFFmpegCore পাওয়া যায়নি)। ইন্টারনেট চেক করে আবার চেষ্টা করো।');
+      // FIX (2026-12-04): আগের locateFile পথটা কাজ করেনি — কোরের ভেতরের
+      // _locateFile সেটাকে ওভাররাইট করে দেয়, আর Blob ওয়ার্কারে "ffmpeg-core.wasm"
+      // আপেক্ষিক পাথ হিসেবে fetch করতে গিয়ে "Failed to parse URL" হতো।
+      // এই বিল্ডে wasm-এর ঠিকানা দিতে হয় mainScriptUrlOrBlob দিয়ে:
+      // coreJS-এর URL + '#' + btoa(JSON({wasmURL, workerURL})).
+      var mainScriptUrlOrBlob = d.coreURL + '#' + self.btoa(JSON.stringify({ wasmURL: d.wasmURL, workerURL: '' }));
       core = await self.createFFmpegCore({
-        locateFile: function(path){ return path && path.slice(-5) === '.wasm' ? d.wasmURL : path; },
+        mainScriptUrlOrBlob: mainScriptUrlOrBlob,
         print: function(){},
         printErr: function(msg){
           const t = parseTime(msg);
@@ -422,6 +428,19 @@ function ffmpegFixWorker(){
           }
         }
       });
+      // কোরের printErr ভেতরে logger-কে ডাকে — তাই setLogger দিয়েও
+      // অগ্রগতি (time=...) ধরো, যাতে প্রগ্রেস বার থেমে না থাকে।
+      if(core && typeof core.setLogger === 'function'){
+        try {
+          core.setLogger(function(log){
+            const msg = log && log.message ? log.message : '';
+            const t = parseTime(msg);
+            if(t !== null && d.duration > 0){
+              post('progress', { pct: Math.min(100, (t / d.duration) * 100), label: 'অডিও বদলাচ্ছে…' });
+            }
+          });
+        } catch(e){}
+      }
       if(!core || !core.FS) throw new Error('ffmpeg ইঞ্জিন চালু করা যায়নি।');
       const file = d.file;
       if(!file) throw new Error('মুভি ফাইলটা আর পাওয়া যাচ্ছে না — আবার বাছাই করো।');
@@ -448,7 +467,10 @@ function ffmpegFixWorker(){
       post('stage', { label: '⏳ অডিও বদলাচ্ছে… ভিডিও আবার বানানো হচ্ছে না।' });
       const args = ['-i', inputPath, '-map', '0:a:' + (d.trackIndex || 0), '-vn', '-c:a', 'aac', '-b:a', '192k', '/out.m4a'];
       let code = 0;
-      try { code = core.callMain(args); }
+      // FIX (2026-12-04): এই বিল্ডে callMain নেই — API হলো core.exec(...args),
+      // যা Module["ret"] (0 = সফল) ফেরত দেয়।
+      if(typeof core.exec !== 'function') throw new Error('ffmpeg ইঞ্জিনে exec পাওয়া যায়নি।');
+      try { code = core.exec.apply(core, args); }
       catch(e){
         // Emscripten exit-কে ভুল হিসেবে ছুড়ে দেয়; status 0 মানে সফল।
         if(e && e.status === 0) code = 0;
